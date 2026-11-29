@@ -260,10 +260,12 @@ static void census_scan_init(census_scan *scan)
 {
 	zend_hash_init(&scan->facts.call_shapes, 0, NULL, NULL, false);
 	zend_hash_init(&scan->facts.symbol_uses, 0, NULL, NULL, false);
+	php_cli_census_architecture_init(&scan->facts.architecture);
 }
 
 static void census_scan_destroy(census_scan *scan)
 {
+	php_cli_census_architecture_destroy(&scan->facts.architecture);
 	zend_hash_destroy(&scan->facts.symbol_uses);
 	zend_hash_destroy(&scan->facts.call_shapes);
 }
@@ -642,12 +644,10 @@ static void census_report_array_offsets(zval *rows, const census_source_facts *f
 	}
 }
 
-static const char *const census_unavailable_families[] = {
-	"architecture",
-};
 static const char *const census_measured_families[] = {
 	"functions", "methods", "symbols", "class_name_resolution", "syntax",
 	"grouped_attributes", "array_offsets", "increments", "keyword_matches", "constant_redeclarations", "guards",
+	"architecture",
 };
 
 static const char *const census_declaration_names[CENSUS_DECLARATION_KINDS] = {
@@ -768,8 +768,11 @@ void php_cli_census_report_rules(zval *report)
 	CENSUS_ADD_NAMES("declaration_kinds", census_declaration_names);
 	CENSUS_ADD_NAMES("declaration_overlap", census_overlap_names);
 	CENSUS_ADD_NAMES("measured_families", census_measured_families);
-	CENSUS_ADD_NAMES("unavailable_families", census_unavailable_families);
 #undef CENSUS_ADD_NAMES
+	zval unavailable;
+	array_init(&unavailable);
+	add_assoc_zval(&vocabulary, "unavailable_families", &unavailable);
+	php_cli_census_architecture_rules(report);
 	array_init(&arguments);
 	for (size_t i = 0; i < sizeof(census_argument_values) / sizeof(census_argument_values[0]); i++) {
 		zval value;
@@ -792,17 +795,10 @@ void php_cli_census_report_rules(zval *report)
 	add_assoc_zval(report, "report_limits", &limits);
 }
 
-static void census_report_group(zval *group, const census_scan *scan, zval *data)
+static void census_report_group(zval *group, census_scan *scan, zval *data)
 {
 	zval families;
 	array_init(&families);
-	for (size_t i = 0; i < sizeof(census_unavailable_families) / sizeof(census_unavailable_families[0]); i++) {
-		const char *family = census_unavailable_families[i];
-		add_assoc_string(&families, family, "unavailable");
-		if (scan) {
-			add_assoc_null(data, family);
-		}
-	}
 
 	array_init(group);
 	add_assoc_bool(group, "complete", false);
@@ -846,6 +842,9 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 		zval candidates;
 		census_report_keywords(&candidates, &scan->facts);
 		add_assoc_zval(data, "keyword_matches", &candidates);
+		zval architecture;
+		php_cli_census_architecture_report(&architecture, &scan->facts.architecture);
+		add_assoc_zval(data, "architecture", &architecture);
 	} else {
 		add_assoc_null(group, "files_discovered");
 		add_assoc_null(group, "files_parsed");
@@ -876,8 +875,8 @@ bool php_cli_census_write_json(zval *document)
 }
 
 /* Takes ownership of environment. */
-static void census_build_report(zval *report, const census_scan *application_scan,
-		const census_scan *dependency_scan, zval *environment, const census_composer *composer,
+static void census_build_report(zval *report, census_scan *application_scan,
+		census_scan *dependency_scan, zval *environment, const census_composer *composer,
 		const char *period, const char *dedup_id)
 {
 	zval coverage, application, dependencies, application_coverage, dependency_coverage, package_report;

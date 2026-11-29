@@ -369,6 +369,55 @@ typedef struct {
 	bool destructuring;
 } census_syntax_context;
 
+typedef enum {
+	CENSUS_DECL_TYPE_UNKNOWN,
+	CENSUS_DECL_TYPE_NULL,
+	CENSUS_DECL_TYPE_BOOL,
+	CENSUS_DECL_TYPE_INT,
+	CENSUS_DECL_TYPE_FLOAT,
+	CENSUS_DECL_TYPE_STRING,
+	CENSUS_DECL_TYPE_ARRAY,
+	CENSUS_DECL_TYPE_OBJECT,
+	CENSUS_DECL_TYPE_RESOURCE,
+	CENSUS_DECL_TYPE_CALLABLE,
+	CENSUS_DECL_TYPE_ITERABLE,
+	CENSUS_DECL_TYPE_MIXED,
+	CENSUS_DECL_TYPE_VOID,
+	CENSUS_DECL_TYPE_NEVER,
+	CENSUS_DECL_TYPE_SELF,
+	CENSUS_DECL_TYPE_STATIC,
+	CENSUS_DECL_TYPE_NULLABLE,
+	CENSUS_DECL_TYPE_UNION,
+	CENSUS_DECL_TYPE_INTERSECTION,
+	CENSUS_DECL_TYPE_DNF,
+	CENSUS_DECL_TYPE_UNTYPED,
+	CENSUS_DECL_TYPE_USER_DEFINED,
+	CENSUS_DECL_TYPE_INTERNAL_CLASS,
+	CENSUS_DECL_TYPE_COUNT,
+} census_decl_type;
+
+typedef enum {
+	CENSUS_TYPE_PARAMETER,
+	CENSUS_TYPE_RETURN,
+	CENSUS_TYPE_PROPERTY,
+	CENSUS_TYPE_CLASS_CONSTANT,
+	CENSUS_TYPE_SLOTS,
+} census_type_slot;
+
+typedef struct {
+	HashTable namespaces;
+	HashTable declarations;
+	HashTable properties;
+	HashTable magic_bodies;
+	size_t files;
+	size_t lines;
+	size_t namespaced_files;
+	size_t global_files;
+	size_t types[CENSUS_TYPE_SLOTS][CENSUS_DECL_TYPE_COUNT];
+	bool named_namespace;
+	bool global_namespace;
+} census_architecture;
+
 typedef struct {
 	size_t syntax[CENSUS_SYNTAX_COUNT];
 	size_t grouped_attributes[CENSUS_GROUPED_TARGETS][CENSUS_BUCKET_COUNT];
@@ -382,6 +431,7 @@ typedef struct {
 	size_t class_names[CENSUS_OPERAND_COUNT][CENSUS_NAME_FORM_COUNT][CENSUS_IMPORT_COUNT][CENSUS_CLASS_NAME_STATES];
 	HashTable call_shapes;
 	HashTable symbol_uses;
+	census_architecture architecture;
 } census_source_facts;
 
 typedef enum {
@@ -411,6 +461,21 @@ extern const char *const php_cli_census_symbol_families[CENSUS_SYMBOL_FAMILY_COU
 extern const char *const php_cli_census_symbol_uses[CENSUS_SYMBOL_USE_COUNT];
 void php_cli_census_api_rules(zval *report);
 void php_cli_census_report_rules(zval *report);
+void php_cli_census_architecture_init(census_architecture *architecture);
+void php_cli_census_architecture_destroy(census_architecture *architecture);
+void php_cli_census_architecture_merge(census_architecture *target, const census_architecture *file,
+	const zend_string *source);
+void php_cli_census_architecture_namespace(census_architecture *architecture, zend_string *name);
+void php_cli_census_architecture_decl(census_architecture *architecture, const zend_ast_decl *decl,
+	bool namespaced, const zend_class_entry *ancestor, const zend_class_entry *const *interfaces,
+	size_t interface_count);
+void php_cli_census_architecture_property(census_architecture *architecture, census_decl_type type,
+	uint32_t flags, const zend_ast *value, zend_ast *hooks, bool promoted);
+int php_cli_census_magic_method(const zend_string *name);
+void php_cli_census_architecture_magic(census_architecture *architecture, int method,
+	uint32_t return_types, const zend_ast *body, bool has_goto);
+void php_cli_census_architecture_report(zval *report, census_architecture *architecture);
+void php_cli_census_architecture_rules(zval *rules);
 void php_cli_census_ini_domains(zval *domains);
 extern const char *const php_cli_census_syntax_names[CENSUS_SYNTAX_COUNT];
 extern const char *const php_cli_census_keywords[CENSUS_KEYWORD_COUNT];

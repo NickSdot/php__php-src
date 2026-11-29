@@ -26,7 +26,11 @@ class ReceiverTest(unittest.TestCase):
             fixture = Path(directory) / "source"
             fixture.mkdir()
             (fixture / "sample.php").write_text(r"""<?php
-                class let { const NAMESPACE = 1; }
+                class let { const NAMESPACE = 1; public array $privateCanary = []; }
+                class PrivateHandlerCanary implements SessionHandlerInterface, SessionUpdateTimestampHandlerInterface {
+                    public function read(string $id): string|false { return ''; }
+                    public function validateId(string $id): bool { return true; }
+                }
                 let::class;
                 $rows = [(int) 1];
                 isset($rows[0]);
@@ -224,6 +228,10 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report["application"]["constant_redeclarations"][0].update({
                 "declarations": ["class_constant", "define_call"],
             }),
+            lambda report: report["application"]["architecture"]["declarations"][0].update({"extends": "PrivateName"}),
+            lambda report: report["application"]["architecture"]["properties"][0].update({"name": "PrivateName"}),
+            lambda report: report["application"]["architecture"].update({"psr4": {"path": "PrivateDirectory"}}),
+            lambda report: report["application"]["architecture"].update({"files": "0"}),
             lambda report: report["coverage"]["application"].update({"complete": True}),
         ):
             with self.subTest(mutator=mutator.__name__), self.assertRaises(InvalidReport):
@@ -233,6 +241,11 @@ class ReceiverTest(unittest.TestCase):
         report = json.loads(self.stored()[0][2])
         self.assertEqual(report["coverage"]["application"]["files_failed"], "1")
         self.assertFalse(report["coverage"]["application"]["complete"])
+        session_interfaces = {"SessionHandlerInterface", "SessionUpdateTimestampHandlerInterface"}
+        if session_interfaces <= set(self.rules["symbols"]["interfaces"]):
+            rows = report["application"]["architecture"]["declarations"]
+            methods = [row["public_interface_methods"] for row in rows if session_interfaces <= set(row.get("implements", []))]
+            self.assertEqual(methods, [["SessionHandlerInterface::read", "SessionUpdateTimestampHandlerInterface::validateId"]])
         self.assertEqual(report["application"]["increments"], [{
             "operator": "++", "count": "1", "operand_types": ["string"], "traits": ["numeric"],
         }])

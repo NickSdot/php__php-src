@@ -279,7 +279,7 @@ static void census_report_ini(zval *environment, const zend_string *configuratio
 	add_assoc_string(environment, "unrecognized_ini_count", php_cli_census_bucket(facts.unrecognized));
 }
 
-static const char *census_architecture(void)
+static const char *census_machine_architecture(void)
 {
 #if defined(__aarch64__) || defined(_M_ARM64)
 	return "arm64";
@@ -308,7 +308,7 @@ void php_cli_census_environment(zval *environment, const zend_string *configurat
 	zval extensions, build;
 	array_init(environment);
 	add_assoc_string(environment, "os_family", family);
-	add_assoc_string(environment, "architecture", census_architecture());
+	add_assoc_string(environment, "architecture", census_machine_architecture());
 	add_assoc_string(environment, "sapi", "cli");
 #ifdef ZTS
 	add_assoc_bool(environment, "thread_safety", true);

@@ -64,7 +64,7 @@ The scanner reads regular `.php` files, skips nested symlinks and VCS
 directories, and deduplicates hard-linked files. Limits include 4 MiB per
 source, 8,192 lexer events per parse, AST depth 256, 100,000 directory
 entries, and a 30-second deadline checked between entries. Counts are
-bucketed. Coverage is partial and unimplemented fact families are null.
+bucketed. Coverage is partial and unavailable observations use null.
 Explicit exports use null for period and deduplication ID. Scheduled local
 snapshots fill those fields. Unmeasured dependency coverage counters are
 null. The handoff's complete-report schema requires values for those fields.
@@ -113,6 +113,27 @@ declarations per file and releases all private names after that file. Both
 pinned Laravel.io exports passed the updated contract. The application
 reported `function_exists` guards and installed dependencies reported all
 four guard categories.
+
+Architecture facts include physical lines and namespace counts for parsed
+files, declaration shapes, and type histograms for parameters, returns,
+properties and class constants. Property rows preserve visibility, static
+and readonly state, explicit array and other defaults, implicit null,
+promotion and hook presence. A promoted parameter's default belongs to
+the parameter. A hooked property's default is unknown unless it has an
+explicit initializer. Declaration rows link co-occurring magic methods,
+directly resolved built-in ancestors and interfaces, and selected public
+interface methods. Private names stay in memory. A declaration with an
+unresolved ancestor has unknown inheritance depth.
+
+Magic-method rows record explicit returns from that method's scope. An
+empty body shows fallthrough, and a direct top-level return or throw rules
+it out in files without jumps. Other control flow keeps fallthrough unknown.
+The build-derived receiver validates each architecture shape. Each group
+retains up to 2,048 distinct shapes per shape family and 4,096 distinct
+namespace keys. PSR-4 path correspondence remains unavailable. Both pinned
+Laravel.io reports passed the contract. The application retained the same
+54 declaration, 33 property and four magic-method body shapes after
+installation of its Composer dependencies.
 
 The generated keyword rules cover `let`, `is`, `in`, `out`, `inout`,
 `namespace`, `readonly` and `_`. The collector records declarations,
@@ -271,19 +292,19 @@ The public transport and logging review remains open.
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
 observations and remaining limits. It records 39 verified source subsets,
-50 partial observations and 18 unavailable observations for this build.
+54 partial observations and 14 unavailable observations for this build.
 The public probes exercised 142 call targets, 27 symbol reads and 24 named
 argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 21 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 22 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
-  constant declaration pairs, consent
+  constant declaration pairs, declaration and property facts, consent
   changes, release switching, snapshot rotation, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 21 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 22 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and

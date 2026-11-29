@@ -24,6 +24,7 @@ absent from the build.
 | [Methods and symbols](sapi/cli/tests/census_method_symbols.phpt), [additional symbols](sapi/cli/tests/census_additional_symbols.phpt) | Confirmed receivers, registered public members, access categories, literal stream schemes, same-call stream selector and options type |
 | [Syntax](sapi/cli/tests/census_syntax.phpt), [source coverage](sapi/cli/tests/census_source.phpt), [array offsets](sapi/cli/tests/census_array_offsets.phpt), [increments](sapi/cli/tests/census_increments.phpt) | Original spellings, grouped attributes, lexical scope, malformed files, array-offset and increment tuples |
 | [Guards](sapi/cli/tests/census_guards.phpt), [constant redeclarations](sapi/cli/tests/census_redeclarations.phpt) | Call-specific guard categories, same-name declaration kind pairs, adjacent declarations and mutually exclusive branches |
+| [Architecture](sapi/cli/tests/census_architecture.phpt) | Bucketed parsed files, lines and namespaces, same-class magic-method presence, direct known inheritance and interface methods, property defaults and hooks, scoped return and fallthrough categories |
 | [Keywords](sapi/cli/tests/census_keyword_candidates.phpt), [class name resolution](sapi/cli/tests/census_class_name_resolution.phpt) | Candidate contexts and case variants, direct aliases, file-local class and namespace evidence |
 | [Configuration](sapi/cli/tests/census_configuration.phpt), [isolated startup](sapi/cli/tests/census_preload.phpt) | Allowlisted raw INI categories and unavailable observations, isolated startup with workload sentinels |
 
@@ -42,7 +43,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.4-03 | DOM_PHP_ERR | Partial | Direct `DOM_PHP_ERR` read and `constant` call facts. A string argument is uncoupled from the named constant. |
 | PHP-8.4-04 | Serialized uppercase S | Unavailable | `unserialize` call shapes have string length categories. The literal payload grammar and uppercase-S marker are unavailable. |
 | PHP-8.4-05 | Session ID options | Unavailable | The INI allowlist has no `session.sid_length` or `session.sid_bits_per_character` encoder. Effective session configuration is unavailable. |
-| PHP-8.4-06 | SplFixedArray wakeup | Partial | Direct calls of registered hooks on a constructed `SplFixedArray`. Same-class presence, inheritance and override relations are unavailable. |
+| PHP-8.4-06 | SplFixedArray wakeup | Partial | Direct calls of registered hooks on a constructed `SplFixedArray`. Declaration shapes link direct built-in ancestry to locally declared magic methods. Inherited hooks and transitive overrides remain unresolved. |
 | PHP-8.4-07 | XML callbacks | Partial | The XML registration functions and null or literal argument shapes. Callback resolution and association with an `xml_set_object` registration are unavailable. |
 | PHP-8.4-08 | dba_key_split | Verified | Required positional null and named false are reported by slot, with string length and unknown expression categories available from the same argument rules. Runtime variable values stay unknown. |
 | PHP-8.4-09 | Hash options | Partial | The registered hash calls and their argument slots. Algorithm selectors, option keys and associated value types are unavailable. |
@@ -72,9 +73,9 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-02 | Cast spellings | Verified | Canonical and alias spellings for int, bool, float and string are counted from lexer events. |
 | PHP-8.5-03 | Grouped attributes | Verified | Attribute-bearing properties and class constants retain their declaration count bucket. |
 | PHP-8.5-04 | Backtick expressions | Partial | Backticks are counted as their own syntax category. Interpolation and expression categories are unavailable. |
-| PHP-8.5-05 | Serialization hooks | Unavailable | The collector has no same-class magic-method presence mask or inheritance provenance. Individual registered calls do not establish either relationship. |
+| PHP-8.5-05 | Serialization hooks | Partial | Declaration shapes link magic methods declared on the same class. Direct built-in ancestry is visible. Inherited hooks and transitive overrides remain unresolved. |
 | PHP-8.5-06 | Null offsets | Verified | Known container type, key type and read/write/check/reference context stay in the same tuple. Dynamic operands remain unknown. |
-| PHP-8.5-07 | Debug-info returns | Unavailable | There is no `__debugInfo` body classifier for returns or implicit fallthrough. |
+| PHP-8.5-07 | Debug-info returns | Partial | Literal and simple expression returns in `__debugInfo` remain separate from nested closures. Empty and directly terminating bodies establish fallthrough categories. Other paths and runtime values remain unknown. |
 | PHP-8.5-08 | Constant redeclaration | Verified | File-local same-name pairs retain global constant, class constant or literal `define` kinds. Adjacent declarations and exclusive arms of one `if` are distinguished. Separate execution scopes, loops and jumps remain unknown, and cross-file pairs are outside the index. |
 | PHP-8.5-09 | Closure rebinding | Partial | Confirmed static `Closure::bind` and `::fromCallable` calls. Closure origin, staticness, `$this`, receiver relationship and scope expression are unavailable. |
 | PHP-8.5-10 | String increment | Verified | `++` and `--` are grouped with operand type and numeric/nonnumeric string classification when the preceding simple assignment proves it. Other operands and string content without literal evidence retain unknown categories. |
@@ -84,7 +85,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-14 | Reflection accessibility | Partial | Direct `ReflectionMethod` and `ReflectionProperty` calls expose their argument slot. Cast types and literal booleans are representable. Receiver inference stays bounded to direct construction. |
 | PHP-8.5-15 | Reflection nullability | Partial | `ReflectionParameter::allowsNull` on a proved receiver. Variable receiver and indirect use remain unknown. |
 | PHP-8.5-16 | Reflection constant lookup | Unavailable | The two public reflection methods have call shapes. Reflected target, member existence and a matching guard are unavailable. |
-| PHP-8.5-17 | Reflection property defaults | Unavailable | Public reflection calls are visible. Property typing, default provenance and the reflected-member relation are unavailable. |
+| PHP-8.5-17 | Reflection property defaults | Partial | Public reflection calls and property declaration types and defaults are visible. Properties with typed absence, explicit defaults and implicit null are distinct. The reflected-member relation remains unresolved. |
 | PHP-8.5-18 | SPL object-backed arrays | Partial | Direct `ArrayObject` and `ArrayIterator` construction and `exchangeArray` argument slots. Types from runtime values and inferred receivers remain unknown. |
 | PHP-8.5-19 | SplObjectStorage aliases | Partial | Tested legacy and replacement method names on a proved receiver. Override relationships and variable receivers are unavailable. |
 | PHP-8.5-20 | Autoload unregistration | Partial | The two public autoload functions are recognized. Callback target classification and matching the prior registration are unavailable. |
@@ -153,4 +154,4 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.6-32 | SplFileObject CSV | Partial | Confirmed calls of each CSV member are distinct. Override/inheritance and same-object CSV settings are unavailable. |
 | PHP-8.6-33 | MySQLi statement init | Partial | Procedural and OO initializer IDs and omitted constructor query slot. Indirect construction and runtime query values stay unknown. |
 | PHP-8.6-34 | MySQLi charset metadata | Partial | Procedural and OO charset calls are distinguishable. Reading properties of the returned value is unavailable. |
-| PHP-8.6-35 | Session handler capability | Unavailable | The public registration call is recognized. Registered-handler/interface/override relationships and method masks are unavailable. |
+| PHP-8.6-35 | Session handler capability | Partial | The public registration call is recognized. The declaration collector links selected public methods to directly declared internal interfaces, including session interfaces. Association with registration and inherited implementations remains unresolved. |

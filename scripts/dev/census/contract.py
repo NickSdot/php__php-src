@@ -128,6 +128,7 @@ class ReportContract:
             self.coverage(coverage[group], measured)
             if measured:
                 self.group(data)
+                require(data["architecture"]["files"] == coverage[group]["files_parsed"])
         return report
 
     def count(self, value, positive=False):
@@ -200,6 +201,7 @@ class ReportContract:
         self.array_offsets(group["array_offsets"])
         self.increments(group["increments"])
         self.redeclarations(group["constant_redeclarations"])
+        self.architecture(group["architecture"])
         keywords = fields(group["keyword_matches"], (), self.rules["keyword_candidates"])
         for contexts in keywords.values():
             matches = fields(contexts, (), self.rules["keyword_contexts"])
@@ -352,6 +354,94 @@ class ReportContract:
             require("class_constant" not in pair or left == right)
             choice(row["overlap"], overlap)
             self.add_tuple(seen, row)
+
+    @staticmethod
+    def distinct_choices(value, choices):
+        items = [choice(item, choices) for item in sequence(value, len(choices))]
+        require(len(set(items)) == len(items))
+        return items
+
+    def architecture(self, value):
+        rules = self.rules["architecture"]
+        shape_limit = rules["max_shapes"]
+        types = rules["types"]
+        methods = rules["magic_methods"]
+        architecture = fields(value, ("files", "lines", "namespaces", "psr4", "declarations",
+                                      "types", "properties", "magic_method_bodies"))
+        self.count(architecture["files"])
+        choice(architecture["lines"], (self.buckets - {"501+"}) | {"501-10000", "10001+"})
+        for count in fields(architecture["namespaces"], ("namespaced_files", "global_files", "distinct_namespaces")).values():
+            self.count(count)
+        require(architecture["psr4"] is None)
+        for histogram in fields(architecture["types"], rules["type_slots"]).values():
+            for count in fields(histogram, (), types).values():
+                self.count(count, positive=True)
+
+        seen = set()
+        for row in sequence(architecture["declarations"], shape_limit):
+            self.architecture_declaration(row, rules)
+            self.add_tuple(seen, row)
+
+        seen.clear()
+        for row in sequence(architecture["properties"], shape_limit):
+            fields(row, ("count", "type", "visibility", "static", "readonly", "default", "promoted", "hooks"))
+            self.count(row["count"], positive=True)
+            choice(row["type"], types)
+            choice(row["visibility"], ("public", "protected", "private"))
+            for flag in ("static", "readonly", "promoted"):
+                require(type(row[flag]) is bool)
+            choice(row["default"], rules["property_defaults"])
+            self.distinct_choices(row["hooks"], ("get", "set"))
+            self.add_tuple(seen, row)
+
+        seen.clear()
+        for row in sequence(architecture["magic_method_bodies"], shape_limit):
+            fields(row, ("count", "method", "return_types", "fallthrough"))
+            self.count(row["count"], positive=True)
+            choice(row["method"], methods)
+            require(self.distinct_choices(row["return_types"], types))
+            require(row["fallthrough"] is None or type(row["fallthrough"]) is bool)
+            self.add_tuple(seen, row)
+
+    def architecture_declaration(self, row, rules):
+        required = ("count", "kind", "namespaced", "modifiers")
+        members = ("uses_traits", "magic_methods", "public_interface_methods")
+        relations = ("extends", "implements", "inheritance_depth", "backing_type")
+        fields(row, required, (*members, *relations))
+        self.count(row["count"], positive=True)
+        kind = choice(row["kind"], rules["declaration_kinds"])
+        require(type(row["namespaced"]) is bool)
+        self.distinct_choices(row["modifiers"], rules["modifiers"])
+        if kind not in ("class", "interface", "trait", "enum", "anonymous_class"):
+            fields(row, required)
+            return
+
+        classes = self.rules["symbols"]["classes"]
+        interfaces = self.rules["symbols"]["interfaces"]
+        if kind == "interface":
+            fields(row, (*required, *members), ("extends",))
+            if "extends" in row:
+                choice(row["extends"], (*interfaces, "unknown"))
+            implements = []
+        else:
+            required = (*required, *members, "extends", "implements")
+            if kind in ("class", "anonymous_class"):
+                required = (*required, "inheritance_depth")
+            elif kind == "enum":
+                required = (*required, "backing_type")
+            fields(row, required)
+            if row["extends"] is not None:
+                choice(row["extends"], (*classes, "unknown"))
+            implements = [choice(item, (*interfaces, "unknown")) for item in sequence(row["implements"], 64)]
+        if "inheritance_depth" in row:
+            choice(row["inheritance_depth"], self.buckets | {"unknown"})
+        if row.get("backing_type") is not None:
+            choice(row["backing_type"], ("int", "string", "unknown"))
+        for trait in sequence(row["uses_traits"], 64):
+            choice(trait, ("unknown",))
+        self.distinct_choices(row["magic_methods"], rules["magic_methods"])
+        for method in self.distinct_choices(row["public_interface_methods"], rules["public_interface_methods"]):
+            require(method.split("::", 1)[0] in implements)
 
     @staticmethod
     def add_tuple(seen, row):
