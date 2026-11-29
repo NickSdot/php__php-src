@@ -372,7 +372,8 @@ class ReportContract:
         choice(architecture["lines"], (self.buckets - {"501+"}) | {"501-10000", "10001+"})
         for count in fields(architecture["namespaces"], ("namespaced_files", "global_files", "distinct_namespaces")).values():
             self.count(count)
-        require(architecture["psr4"] is None)
+        for count in fields(architecture["psr4"], rules["psr4_categories"]).values():
+            self.count(count)
         for histogram in fields(architecture["types"], rules["type_slots"]).values():
             for count in fields(histogram, (), types).values():
                 self.count(count, positive=True)

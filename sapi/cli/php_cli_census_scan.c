@@ -50,6 +50,8 @@ typedef struct {
 	const zend_ast_decl *class_decl;
 	const zend_ast *statement;
 	const zend_ast *previous_statement;
+	const zend_string *path;
+	const census_psr4 *psr4;
 	uint32_t *magic_return_types;
 	bool repeated;
 	bool has_goto;
@@ -1455,6 +1457,9 @@ static bool census_scan_ast(zend_ast *ast, census_syntax_context context, size_t
 			if (decl->name && !(decl->flags & ZEND_ACC_ANON_CLASS)) {
 				php_cli_census_record_keyword(facts, census_class_keyword_context(decl->flags, false),
 					ZSTR_VAL(decl->name), ZSTR_LEN(decl->name));
+				const census_psr4_status status = php_cli_census_psr4_class(flow.psr4, flow.path,
+					scope->namespace_name, decl->name);
+				facts->architecture.psr4[status]++;
 			}
 			const zend_class_entry *ancestor = census_resolve_class(decl->child[0], scope);
 			const zend_class_entry *interfaces[CENSUS_MAX_DECLARATION_INTERFACES];
@@ -1695,7 +1700,8 @@ static void census_merge_facts(census_source_facts *facts, const census_source_f
 	}
 }
 
-census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts)
+census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts,
+		const zend_string *path, const census_psr4 *psr4)
 {
 	census_source_facts file_facts = {0};
 	census_parse parse = { .facts = &file_facts };
@@ -1732,7 +1738,7 @@ census_source_status php_cli_census_scan_source(zend_string *source, census_sour
 		zend_hash_init(&file_facts.call_shapes, 0, NULL, NULL, false);
 		zend_hash_init(&file_facts.symbol_uses, 0, NULL, NULL, false);
 		php_cli_census_architecture_init(&file_facts.architecture);
-		const census_flow flow = {.has_goto = parse.has_goto};
+		const census_flow flow = {.path = path, .psr4 = psr4, .has_goto = parse.has_goto};
 		if (census_scan_ast(CG(ast), (census_syntax_context) {0}, 0, &scope, flow, &file_facts)) {
 			status = CENSUS_SOURCE_PARSED;
 			census_merge_facts(facts, &file_facts);

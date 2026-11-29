@@ -136,7 +136,8 @@ zend_string *php_cli_census_read_file(int directory, const char *name, size_t li
 	return source;
 }
 
-static void census_scan_file(census_collection *collection, census_scan *scan, int directory, const char *name)
+static void census_scan_file(census_collection *collection, census_scan *scan, int directory, const char *name,
+		const zend_string *path, const census_psr4 *psr4)
 {
 	scan->discovered++;
 	struct stat metadata;
@@ -163,7 +164,7 @@ static void census_scan_file(census_collection *collection, census_scan *scan, i
 	}
 	zend_hash_str_add_empty_element(&collection->seen_files, key, key_length);
 
-	census_source_status status = php_cli_census_scan_source(source, &scan->facts);
+	census_source_status status = php_cli_census_scan_source(source, &scan->facts, path, psr4);
 	zend_string_release(source);
 	switch (status) {
 		case CENSUS_SOURCE_PARSED:
@@ -180,7 +181,7 @@ static void census_scan_file(census_collection *collection, census_scan *scan, i
 
 /* Takes ownership of directory, including if fdopendir() fails. */
 static void census_scan_directory(census_collection *collection, census_scan *scan, int directory,
-		zend_string *path, unsigned int depth, bool dependency_pass, bool in_scope)
+		zend_string *path, unsigned int depth, bool dependency_pass, bool in_scope, const census_psr4 *psr4)
 {
 	if (in_scope) {
 		scan->measured = true;
@@ -196,7 +197,7 @@ static void census_scan_directory(census_collection *collection, census_scan *sc
 		scan->skipped++;
 		return;
 	}
-	const bool track_paths = zend_hash_num_elements(&collection->composer.roots) != 0;
+	const bool track_paths = psr4 || zend_hash_num_elements(&collection->composer.roots) != 0;
 	while (!collection->limit_reached) {
 		errno = 0;
 		const struct dirent *entry = readdir(entries);
@@ -238,14 +239,16 @@ static void census_scan_directory(census_collection *collection, census_scan *sc
 			if (child == -1) {
 				scan->skipped++;
 			} else {
+				const census_psr4 *child_psr4 = dependency_pass && root
+					? zend_hash_find_ptr(&collection->composer.dependency_psr4, child_path) : psr4;
 				census_scan_directory(collection, scan, child, child_path, depth + 1,
-					dependency_pass, in_scope || root);
+					dependency_pass, in_scope || root, child_psr4);
 			}
 		} else if (dependency_pass && !in_scope) {
 			/* An observed dependency path disappeared or changed kind. */
 			scan->skipped++;
 		} else if (S_ISREG(metadata.st_mode) && census_php_file(name)) {
-			census_scan_file(collection, scan, directory, name);
+			census_scan_file(collection, scan, directory, name, child_path, psr4);
 		} else {
 			scan->skipped++;
 		}
@@ -938,13 +941,14 @@ bool php_cli_census_collect(const char *path, const char *period, const char *de
 	if (application_root == -1) {
 		application.skipped++;
 	} else {
-		census_scan_directory(&collection, &application, application_root, NULL, 0, false, true);
+		census_scan_directory(&collection, &application, application_root, NULL, 0, false, true,
+			collection.composer.application_psr4);
 	}
 
 	if (zend_hash_num_elements(&collection.composer.roots) && !collection.limit_reached) {
 		const int dependency_root = php_cli_census_open_directory(directory, "");
 		if (dependency_root != -1) {
-			census_scan_directory(&collection, &dependencies, dependency_root, NULL, 0, true, false);
+			census_scan_directory(&collection, &dependencies, dependency_root, NULL, 0, true, false, NULL);
 		}
 	}
 	close(directory);

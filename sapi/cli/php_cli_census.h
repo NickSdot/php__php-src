@@ -404,6 +404,16 @@ typedef enum {
 	CENSUS_TYPE_SLOTS,
 } census_type_slot;
 
+typedef enum {
+	CENSUS_PSR4_COMPLIANT,
+	CENSUS_PSR4_NONCOMPLIANT,
+	CENSUS_PSR4_NOT_MAPPED,
+	CENSUS_PSR4_UNRESOLVED,
+	CENSUS_PSR4_STATES,
+} census_psr4_status;
+
+typedef struct census_psr4 census_psr4;
+
 typedef struct {
 	HashTable namespaces;
 	HashTable declarations;
@@ -413,6 +423,7 @@ typedef struct {
 	size_t lines;
 	size_t namespaced_files;
 	size_t global_files;
+	size_t psr4[CENSUS_PSR4_STATES];
 	size_t types[CENSUS_TYPE_SLOTS][CENSUS_DECL_TYPE_COUNT];
 	bool named_namespace;
 	bool global_namespace;
@@ -441,7 +452,8 @@ typedef enum {
 } census_source_status;
 
 /* Add facts from one source only after the parse and AST walk succeed. */
-census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts);
+census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts,
+	const zend_string *path, const census_psr4 *psr4);
 const zend_internal_function *php_cli_census_signature(const char *name, size_t length);
 const zend_class_entry *php_cli_census_class(const char *name, size_t length);
 const zend_internal_function *php_cli_census_method(const zend_class_entry *ce, const char *name, size_t length);
@@ -495,6 +507,8 @@ typedef struct {
 	HashTable roots;
 	HashTable ancestors;
 	HashTable releases;
+	HashTable dependency_psr4;
+	census_psr4 *application_psr4;
 	zval autoload;
 	size_t unknown_packages;
 	bool available;
@@ -505,6 +519,8 @@ void php_cli_census_composer_destroy(census_composer *composer);
 void php_cli_census_composer_report(zval *report, const census_composer *composer);
 void php_cli_census_composer_rules(zval *rules);
 bool php_cli_census_composer_verify(census_composer *composer, zend_string *path, int directory);
+census_psr4_status php_cli_census_psr4_class(const census_psr4 *psr4, const zend_string *path,
+	const zend_string *namespace_name, zend_string *name);
 int php_cli_census_open_directory(int root, const char *path);
 zend_string *php_cli_census_read_file(int directory, const char *filename, size_t limit);
 bool php_cli_census_write_json(zval *document);

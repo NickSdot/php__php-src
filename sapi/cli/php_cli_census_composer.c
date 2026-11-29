@@ -25,6 +25,9 @@ enum {
 	CENSUS_COMPOSER_MAX_JSON_BYTES = 4 * 1024 * 1024,
 	CENSUS_COMPOSER_MAX_JSON_ITEMS = 100000,
 	CENSUS_COMPOSER_MAX_PATH = 4096,
+	CENSUS_PSR4_MAX_BASES = 256,
+	CENSUS_PSR4_MAX_BYTES = 16 * 1024,
+	CENSUS_PSR4_MAX_PACKAGES = 256,
 	CENSUS_ARTIFACT_MAX_BYTES = 16 * 1024 * 1024,
 	CENSUS_ARTIFACT_MAX_ENTRIES = 1024,
 	CENSUS_ARTIFACT_MAX_DEPTH = 24,
@@ -36,6 +39,13 @@ typedef struct {
 	const char *reference;
 	const char *surface_sha256;
 } census_public_release;
+
+struct census_psr4 {
+	HashTable prefixes;
+	size_t bases;
+	size_t bytes;
+	bool incomplete;
+};
 
 /* SHA-256 over the regular files in git archive, ordered by path bytes. */
 static const census_public_release census_public_releases[] = {
@@ -102,11 +112,11 @@ static void census_read_json(zval *value, int directory, const char *filename)
 }
 
 /* Normalize a relative path against a normalized in-project base. */
-static zend_string *census_package_path(zend_string *base, zend_string *path)
+static zend_string *census_normalize_path(zend_string *base, zend_string *path, bool allow_empty)
 {
 	const char *bytes = ZSTR_VAL(path);
 	size_t length = ZSTR_LEN(path);
-	if (length == 0 || length > CENSUS_COMPOSER_MAX_PATH || *bytes == '/'
+	if ((!allow_empty && length == 0) || length > CENSUS_COMPOSER_MAX_PATH || *bytes == '/'
 			|| memchr(bytes, '\0', length) || strpbrk(bytes, "\\:$")) {
 		return NULL;
 	}
@@ -154,7 +164,197 @@ static zend_string *census_package_path(zend_string *base, zend_string *path)
 		bytes += part + 1;
 		length -= part + 1;
 	}
-	return used ? zend_string_init(normalized, used, false) : NULL;
+	return used ? zend_string_init(normalized, used, false) : (allow_empty ? ZSTR_EMPTY_ALLOC() : NULL);
+}
+
+static bool census_psr4_prefix(const zend_string *prefix)
+{
+	const size_t length = ZSTR_LEN(prefix);
+	const unsigned char *bytes = (const unsigned char *) ZSTR_VAL(prefix);
+	if (!length) {
+		return true;
+	}
+	if (length > 1024 || bytes[length - 1] != '\\') {
+		return false;
+	}
+	bool start = true;
+	for (size_t i = 0; i < length; i++) {
+		const unsigned char c = bytes[i];
+		if (c == '\\' && !start) {
+			start = true;
+		} else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80
+				|| (!start && c >= '0' && c <= '9')) {
+			start = false;
+		} else {
+			return false;
+		}
+	}
+	return true;
+}
+
+static zend_string *census_psr4_base(const zval *value, zend_string *package)
+{
+	if (Z_TYPE_P(value) != IS_STRING) {
+		return NULL;
+	}
+	zend_string *base = census_normalize_path(NULL, Z_STR_P(value), true);
+	if (!base || !package) {
+		return base;
+	}
+	const size_t length = ZSTR_LEN(base);
+	zend_string *full = !length ? zend_string_copy(package) : NULL;
+	if (length && ZSTR_LEN(package) + 1 + length <= CENSUS_COMPOSER_MAX_PATH) {
+		full = zend_string_concat3(ZSTR_VAL(package), ZSTR_LEN(package), "/", 1, ZSTR_VAL(base), length);
+	}
+	zend_string_release(base);
+	return full;
+}
+
+static bool census_psr4_add(census_psr4 *psr4, const zend_string *prefix, zval *bases,
+		const zval *value, zend_string *package)
+{
+	zend_string *base = census_psr4_base(value, package);
+	const size_t bytes = (base ? ZSTR_LEN(base) : 0) + (zend_hash_num_elements(Z_ARRVAL_P(bases)) ? 0 : ZSTR_LEN(prefix));
+	if (psr4->bases >= CENSUS_PSR4_MAX_BASES || psr4->bytes + bytes > CENSUS_PSR4_MAX_BYTES) {
+		if (base) {
+			zend_string_release(base);
+		}
+		psr4->incomplete = true;
+		return false;
+	}
+	psr4->bases++;
+	psr4->bytes += bytes;
+	if (base) {
+		add_next_index_str(bases, base);
+	} else {
+		add_next_index_null(bases);
+	}
+	return true;
+}
+
+static void census_psr4_read(census_psr4 *psr4, const zval *autoload, zend_string *package)
+{
+	if (!autoload) {
+		return;
+	}
+	const zval *rules = census_json_field(autoload, ZEND_STRL("psr-4"));
+	if (Z_TYPE_P(autoload) != IS_OBJECT || (rules && Z_TYPE_P(rules) != IS_OBJECT)) {
+		psr4->incomplete = true;
+		return;
+	}
+	if (!rules) {
+		return;
+	}
+	zend_string *prefix;
+	const zval *mapping;
+	ZEND_HASH_FOREACH_STR_KEY_VAL(Z_OBJPROP_P(rules), prefix, mapping) {
+		if (!prefix || !census_psr4_prefix(prefix)) {
+			psr4->incomplete = true;
+			continue;
+		}
+		if (Z_TYPE_P(mapping) == IS_ARRAY && !zend_hash_num_elements(Z_ARRVAL_P(mapping))) {
+			continue;
+		}
+		zval *bases = zend_hash_find(&psr4->prefixes, prefix);
+		if (!bases) {
+			zval list;
+			array_init(&list);
+			bases = zend_hash_add_new(&psr4->prefixes, prefix, &list);
+		}
+		if (Z_TYPE_P(mapping) == IS_ARRAY) {
+			const zval *value;
+			ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(mapping), value) {
+				if (!census_psr4_add(psr4, prefix, bases, value, package)) {
+					return;
+				}
+			} ZEND_HASH_FOREACH_END();
+		} else if (!census_psr4_add(psr4, prefix, bases, mapping, package)) {
+			return;
+		}
+	} ZEND_HASH_FOREACH_END();
+}
+
+static census_psr4 *census_psr4_create(const zval *metadata, zend_string *package)
+{
+	census_psr4 *psr4 = ecalloc(1, sizeof(*psr4));
+	zend_hash_init(&psr4->prefixes, 0, NULL, ZVAL_PTR_DTOR, false);
+	census_psr4_read(psr4, census_json_field(metadata, ZEND_STRL("autoload")), package);
+	if (!package) {
+		census_psr4_read(psr4, census_json_field(metadata, ZEND_STRL("autoload-dev")), NULL);
+	}
+	return psr4;
+}
+
+static void census_psr4_destroy(census_psr4 *psr4)
+{
+	zend_hash_destroy(&psr4->prefixes);
+	efree(psr4);
+}
+
+static void census_psr4_destroy_entry(zval *entry)
+{
+	census_psr4_destroy(Z_PTR_P(entry));
+}
+
+static bool census_psr4_path_matches(const zend_string *path, const zend_string *base,
+		const char *suffix, size_t suffix_length)
+{
+	const size_t base_length = ZSTR_LEN(base);
+	const size_t offset = base_length + (base_length != 0);
+	const char *bytes = ZSTR_VAL(path);
+	if (ZSTR_LEN(path) != offset + suffix_length + sizeof(".php") - 1
+			|| (base_length && (bytes[base_length] != '/' || memcmp(bytes, ZSTR_VAL(base), base_length) != 0))
+			|| memcmp(bytes + offset + suffix_length, ZEND_STRL(".php")) != 0) {
+		return false;
+	}
+	for (size_t i = 0; i < suffix_length; i++) {
+		if (bytes[offset + i] != (suffix[i] == '\\' ? '/' : suffix[i])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+census_psr4_status php_cli_census_psr4_class(const census_psr4 *psr4, const zend_string *path,
+		const zend_string *namespace_name, zend_string *name)
+{
+	if (!psr4 || !path) {
+		return CENSUS_PSR4_UNRESOLVED;
+	}
+	if (!zend_hash_num_elements(&psr4->prefixes)) {
+		return psr4->incomplete ? CENSUS_PSR4_UNRESOLVED : CENSUS_PSR4_NOT_MAPPED;
+	}
+	zend_string *qualified = namespace_name
+		? zend_string_concat3(ZSTR_VAL(namespace_name), ZSTR_LEN(namespace_name), "\\", 1, ZSTR_VAL(name), ZSTR_LEN(name))
+		: zend_string_copy(name);
+	bool mapped = false, unresolved = psr4->incomplete;
+	zend_string *prefix;
+	const zval *bases;
+	ZEND_HASH_FOREACH_STR_KEY_VAL(&psr4->prefixes, prefix, bases) {
+		const size_t length = ZSTR_LEN(prefix);
+		if (length >= ZSTR_LEN(qualified) || zend_binary_strcasecmp(ZSTR_VAL(qualified), length, ZSTR_VAL(prefix), length)) {
+			continue;
+		}
+		mapped = true;
+		if (memcmp(ZSTR_VAL(qualified), ZSTR_VAL(prefix), length) != 0) {
+			continue;
+		}
+		const zval *base;
+		ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(bases), base) {
+			if (Z_TYPE_P(base) == IS_NULL) {
+				unresolved = true;
+			} else if (census_psr4_path_matches(path, Z_STR_P(base), ZSTR_VAL(qualified) + length,
+					ZSTR_LEN(qualified) - length)) {
+				zend_string_release(qualified);
+				return CENSUS_PSR4_COMPLIANT;
+			}
+		} ZEND_HASH_FOREACH_END();
+	} ZEND_HASH_FOREACH_END();
+	zend_string_release(qualified);
+	if (unresolved) {
+		return CENSUS_PSR4_UNRESOLVED;
+	}
+	return mapped ? CENSUS_PSR4_NONCOMPLIANT : CENSUS_PSR4_NOT_MAPPED;
 }
 
 static bool census_package_name(zend_string *name)
@@ -229,7 +429,7 @@ static zend_string *census_install_path(const zval *package, zend_string *name,
 {
 	const zval *path = census_json_field(package, ZEND_STRL("install-path"));
 	if (path) {
-		return Z_TYPE_P(path) == IS_STRING ? census_package_path(metadata, Z_STR_P(path)) : NULL;
+		return Z_TYPE_P(path) == IS_STRING ? census_normalize_path(metadata, Z_STR_P(path), false) : NULL;
 	}
 
 	zend_string *type = census_json_string(package, ZEND_STRL("type"));
@@ -277,6 +477,9 @@ static void census_installed_packages(census_composer *composer, int root, zend_
 		if (directory != -1) {
 			const bool accepted = census_add_dependency_root(composer, path, first ? release : -1);
 			close(directory);
+			if (accepted && zend_hash_num_elements(&composer->dependency_psr4) < CENSUS_PSR4_MAX_PACKAGES) {
+				zend_hash_add_new_ptr(&composer->dependency_psr4, path, census_psr4_create(package, path));
+			}
 			if (accepted && first && release >= 0) {
 				zval content;
 				ZVAL_LONG(&content, CENSUS_PACKAGE_PENDING);
@@ -351,15 +554,17 @@ void php_cli_census_composer_init(census_composer *composer, int root)
 	zend_hash_init(&composer->roots, 0, NULL, NULL, false);
 	zend_hash_init(&composer->ancestors, 0, NULL, NULL, false);
 	zend_hash_init(&composer->releases, 0, NULL, NULL, false);
+	zend_hash_init(&composer->dependency_psr4, 0, NULL, census_psr4_destroy_entry, false);
 	zval manifest, lock, installed;
 	census_read_json(&manifest, root, "composer.json");
 	census_read_json(&lock, root, "composer.lock");
 	census_autoload(&composer->autoload, &manifest);
+	composer->application_psr4 = Z_TYPE(manifest) == IS_OBJECT ? census_psr4_create(&manifest, NULL) : NULL;
 
 	const zval *config = census_json_field(&manifest, ZEND_STRL("config"));
 	const zval *vendor_setting = census_json_field(config, ZEND_STRL("vendor-dir"));
 	zend_string *vendor = !vendor_setting ? zend_string_init(ZEND_STRL("vendor"), false)
-		: (Z_TYPE_P(vendor_setting) == IS_STRING ? census_package_path(NULL, Z_STR_P(vendor_setting)) : NULL);
+		: (Z_TYPE_P(vendor_setting) == IS_STRING ? census_normalize_path(NULL, Z_STR_P(vendor_setting), false) : NULL);
 	zend_string *metadata = vendor
 		? zend_string_concat2(ZSTR_VAL(vendor), ZSTR_LEN(vendor), ZEND_STRL("/composer")) : NULL;
 	const int metadata_fd = metadata ? php_cli_census_open_directory(root, ZSTR_VAL(metadata)) : -1;
@@ -401,6 +606,10 @@ void php_cli_census_composer_init(census_composer *composer, int root)
 
 void php_cli_census_composer_destroy(census_composer *composer)
 {
+	if (composer->application_psr4) {
+		census_psr4_destroy(composer->application_psr4);
+	}
+	zend_hash_destroy(&composer->dependency_psr4);
 	zend_hash_destroy(&composer->roots);
 	zend_hash_destroy(&composer->ancestors);
 	zend_hash_destroy(&composer->releases);

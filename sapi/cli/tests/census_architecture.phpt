@@ -82,7 +82,7 @@ rmdir($root);
 int(0)
 string(0) ""
 bool(false)
-["2-5","21-100",{"namespaced_files":"2-5","global_files":"1","distinct_namespaces":"1"},null]
+["2-5","21-100",{"namespaced_files":"2-5","global_files":"1","distinct_namespaces":"1"},{"compliant":"0","noncompliant":"0","not_mapped":"0","unresolved":"2-5"}]
 ["1","partial"]
 {"kind":"class","namespaced":true,"modifiers":["final"],"extends":"ArrayObject","implements":["JsonSerializable"],"inheritance_depth":"1","uses_traits":["unknown"],"magic_methods":["__construct","__wakeup","__serialize","__debugInfo"],"public_interface_methods":["JsonSerializable::jsonSerialize"],"count":"1"}
 {"kind":"class","namespaced":true,"modifiers":["readonly"],"extends":null,"implements":[],"inheritance_depth":"0","uses_traits":[],"magic_methods":[],"public_interface_methods":[],"count":"1"}

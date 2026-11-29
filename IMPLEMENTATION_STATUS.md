@@ -130,10 +130,9 @@ empty body shows fallthrough, and a direct top-level return or throw rules
 it out in files without jumps. Other control flow keeps fallthrough unknown.
 The build-derived receiver validates each architecture shape. Each group
 retains up to 2,048 distinct shapes per shape family and 4,096 distinct
-namespace keys. PSR-4 path correspondence remains unavailable. Both pinned
-Laravel.io reports passed the contract. The application retained the same
-54 declaration, 33 property and four magic-method body shapes after
-installation of its Composer dependencies.
+namespace keys. Both pinned Laravel.io reports passed the contract. The
+application retained the same 54 declaration, 33 property and four
+magic-method body shapes after installation of its Composer dependencies.
 
 The generated keyword rules cover `let`, `is`, `in`, `out`, `inout`,
 `namespace`, `readonly` and `_`. The collector records declarations,
@@ -154,6 +153,19 @@ application facts from dependency facts. Custom relative installation paths
 must resolve beneath the selected project without following symlinks.
 Hard-linked source is counted once, with application paths taking precedence.
 Package names outside the public allowlist contribute only to a bucket.
+
+PSR-4 buckets compare each named class, interface, trait and enum with its
+visited relative path. The scanner compares the configured prefix, remaining
+namespace segments, declaration name and `.php` suffix byte for byte. It
+considers all applicable in-root bases from the root manifest's autoload and
+autoload-dev sections or from the owning installed package's autoload
+metadata. A matching base establishes correspondence. A malformed or
+out-of-package base, missing metadata or a capped map can leave an
+observation unresolved. Each map is limited to 256 bases and 16 KiB of names
+and paths. Installed metadata is considered for up to 256 package roots.
+The comparison describes source placement. Effective loader order, custom
+autoloaders and symlink aliases remain outside this observation. Reports
+carry only the four count buckets.
 
 The public release catalogue currently contains `psr/log` 3.0.2, pinned to
 `f16e1d5863e37f8d8c2a01719f5b34baa2b714d3`. The rule fingerprints the
@@ -204,7 +216,9 @@ bounds below the scanner version. This was a static source measurement.
 The manifest and lockfile matched the original bytes.
 
 Installing the packages left the application facts and application coverage
-identical. `psr/log` 3.0.2 progressed from `locked_only` to
+identical. The application's PSR-4 correspondence was `101-500`, with
+zero observations in each of the other three buckets. The dependency scan
+had observations in all four buckets. `psr/log` 3.0.2 progressed from `locked_only` to
 `verified_public`. Other dependencies contributed 297 function names and
 43 method names. Census recorded zero parse failures in either group.
 An independent PHP tokenizer counted 453 application PHP files and matched
@@ -298,13 +312,13 @@ argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 22 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 23 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
   constant declaration pairs, declaration and property facts, consent
-  changes, release switching, snapshot rotation, custom dependency roots,
+  changes, release switching, snapshot rotation, PSR-4 path and case checks, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 22 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 23 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
@@ -340,6 +354,5 @@ and configuration coverage, and native platform coverage.
 The local proof uses POSIX APIs and has been tested on macOS. A wider
 public artifact catalogue and the public transport and logging review
 remain open.
-The architecture family remains unavailable.
 The proposal audit lists the current limits on receiver, callback and value
 provenance, and on effective configuration and build-provider observations.

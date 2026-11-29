@@ -53,6 +53,13 @@ static const char *const census_type_slots[CENSUS_TYPE_SLOTS] = {
 	[CENSUS_TYPE_CLASS_CONSTANT] = "class_constants",
 };
 
+static const char *const census_psr4_categories[CENSUS_PSR4_STATES] = {
+	[CENSUS_PSR4_COMPLIANT] = "compliant",
+	[CENSUS_PSR4_NONCOMPLIANT] = "noncompliant",
+	[CENSUS_PSR4_NOT_MAPPED] = "not_mapped",
+	[CENSUS_PSR4_UNRESOLVED] = "unresolved",
+};
+
 static const char *const census_architecture_kinds[] = {
 	"class", "interface", "trait", "enum", "anonymous_class", "function", "method", "closure", "arrow_function",
 };
@@ -182,6 +189,9 @@ void php_cli_census_architecture_merge(census_architecture *target, const census
 	target->lines += census_architecture_lines(source);
 	target->namespaced_files += file->named_namespace;
 	target->global_files += file->global_namespace || !file->named_namespace;
+	for (size_t i = 0; i < CENSUS_PSR4_STATES; i++) {
+		target->psr4[i] += file->psr4[i];
+	}
 
 	zend_string *namespace_name;
 	ZEND_HASH_FOREACH_STR_KEY(&file->namespaces, namespace_name) {
@@ -484,7 +494,12 @@ void php_cli_census_architecture_report(zval *report, census_architecture *archi
 	add_assoc_string(&namespaces, "global_files", php_cli_census_bucket(architecture->global_files));
 	add_assoc_string(&namespaces, "distinct_namespaces", php_cli_census_bucket(zend_hash_num_elements(&architecture->namespaces)));
 	add_assoc_zval(report, "namespaces", &namespaces);
-	add_assoc_null(report, "psr4");
+	zval psr4;
+	array_init(&psr4);
+	for (size_t i = 0; i < CENSUS_PSR4_STATES; i++) {
+		add_assoc_string(&psr4, census_psr4_categories[i], php_cli_census_bucket(architecture->psr4[i]));
+	}
+	add_assoc_zval(report, "psr4", &psr4);
 
 	zval declarations, properties, magic;
 	census_architecture_rows(&declarations, &architecture->declarations);
@@ -533,6 +548,7 @@ void php_cli_census_architecture_rules(zval *rules)
 	CENSUS_NAMES("type_slots", census_type_slots);
 	CENSUS_NAMES("property_defaults", census_property_defaults);
 	CENSUS_NAMES("magic_methods", census_magic_methods);
+	CENSUS_NAMES("psr4_categories", census_psr4_categories);
 #undef CENSUS_NAMES
 	zval methods, modifiers;
 	array_init(&methods);
