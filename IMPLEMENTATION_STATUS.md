@@ -326,15 +326,18 @@ from `php --census --build-rules`. The native emitter exports the same
 argument value categories, INI value domains, limits and public registries
 that it uses to build reports. Admission checks the closed report shape in
 both source groups, including selector and parameter bindings, duplicate
-JSON keys and repeated fact tuples.
+JSON keys and repeated fact tuples. The receiver can load several trusted
+build contracts, including different configurations of the same PHP version.
+It checks a report against one complete contract, including that build's
+limits, environment profile and symbol rules.
 
 Authenticated preflight derives the deduplication ID from the native 256-bit
 token. The UTC month and 90-second lease come from the receiver. A write
 transaction checks the lease and commits the first valid report with its
 receipt under the unique monthly key. The next preflight can recover that
 receipt after a lost response or receiver restart. Accepted reports and
-receipts are retained. Expired leases are removed during preflight. SQLite
-stores only monthly keys, lease state, receipts and sanitized reports.
+receipts are retained. Preflight prunes expired leases when it grants a new
+one. SQLite stores monthly keys, lease state, receipts and sanitized reports.
 
 The reference admission limits are 4 MiB of decoded JSON, 1 MiB of gzip
 input, 32 levels of nesting and a structural token limit. The Python test
@@ -344,10 +347,11 @@ suite drives the receiver directly with synthetic native snapshots.
 python3 -B scripts/dev/census/test_receiver.py "$(phpbuild path php)"
 ```
 
-All 12 receiver tests passed. They cover concurrent preflight and submission,
+All 14 receiver tests passed. They cover concurrent preflight and submission,
 1,000 retries, expiry during validation, month rollover, transaction rollback,
-response loss, private storage and malformed input. The pinned Laravel.io
-exports also passed the build-derived report contract in memory.
+response loss, private storage, malformed input and multiple build contracts.
+The pinned Laravel.io exports also passed the build-derived report contract
+in memory.
 
 ## Native local submission
 
@@ -386,7 +390,10 @@ python3 -B scripts/dev/census/test_transport.py "$(phpbuild path php)"
 
 All eight transport tests passed in the regular and AddressSanitizer builds.
 They use disposable Unix sockets, home directories and synthetic PHP source.
-The public transport and logging review remains open.
+Both runs checked a standalone receiver with two distinct native builds of the
+same PHP version. The [release review](docs/census/RELEASE_REVIEW.md)
+records platform verification, operational integration, retention and the
+choices for any future public transport and logging policy.
 
 ## Proposal audit
 
@@ -417,7 +424,7 @@ argument shapes.
   Census export and build rules also worked on that build. Its extension
   set excluded zlib and the optional sockets extension.
 - The same minimal configuration with Bzip2 enabled passed 26 PHPTs and
-  all 12 receiver tests. Three PHPTs skipped for their optional extension
+  all 14 receiver tests. Three PHPTs skipped for their optional extension
   requirements. Both Bzip2 selectors were present in the generated rules,
   and the PHPT verified their joint option types through both stream APIs.
   The catalogue fixture exercised every approved PDO pair and DOM method
@@ -440,16 +447,16 @@ argument shapes.
   exported 2,195 function names and 4,777 public method entries.
 - The FPM binary contained no Census symbols. A one-worker FPM pool served
   40 ordinary FastCGI requests without creating Census state in a disposable
-  home directory. The ordinary CLI still accepts `--census` as a script
-  argument after the option separator. Ordinary CLI dispatch adds a
-  first-argument comparison.
+  home directory. Run the probe with an FPM-enabled build using
+  `python3 -B scripts/dev/census/test_fpm.py "$(phpbuild path fpm)"`.
+  The ordinary CLI still accepts `--census` as a script argument after the
+  option separator. Ordinary CLI dispatch adds a first-argument comparison.
 
 ## Remaining work
 
-Next are rules for optional extensions absent from the build, wider source
-and configuration coverage, and native platform coverage.
-The local proof uses POSIX APIs and has been tested on macOS. A wider
-public artifact catalogue and the public transport and logging review
-remain open.
-The proposal audit lists the current limits on receiver, callback and value
-provenance, and on effective configuration and build-provider observations.
+Native Linux and other POSIX execution remain unverified. The proposal audit
+lists the current limits on receiver, callback and value provenance, and on
+effective configuration and build-provider observations. Catalogue coverage
+is limited to the verified public artifact and the listed historical
+symbols. Public transport, operational logging and data retention policy
+remain release decisions.

@@ -1,0 +1,142 @@
+# PHP Census release review
+
+## Collection and consent
+
+Census is an explicit CLI source scan. The proposed default is `local`,
+which saves one sanitized snapshot per UTC month. `export` scans on demand
+and writes JSON to stdout without opening persistent Census state. `status`
+shows the selected application's mode, local and accepted periods, coverage,
+and next due period. `off` stops scheduled collection and revokes consent.
+`local` revokes consent while keeping local collection enabled. The `on`
+mode records per-application consent and can submit to the private local
+receiver in this proof. A scan started after preflight rechecks consent
+before it sends. A current receipt skips source scanning and the connection.
+
+The [coverage audit](../../RFC_COVERAGE.md) traces report facts and known
+limits to individual proposal items. A report contains the PHP version,
+approved build and configuration facts, Composer observations, coverage,
+sanitized source observations grouped by application and dependencies,
+and the period and pseudonymous deduplication ID when available. Raw source,
+local paths, private names, project metadata hashes, and credentials are
+excluded by the report contract. Some conditions remain unknown, including
+actual runtime execution and effective FPM settings. Distinctive combinations
+of approved observations can still be identifying. Results describe scanned
+targets and reflect adoption, build, grammar, and coverage bias.
+
+The client generates a random token for each selected target and retains it
+in private per-user state. The receiver authenticates the monthly preflight
+and submission with that token through the private socket. It validates a
+complete report against one trusted build contract and enforces uniqueness
+on the deduplication ID and its own UTC month. The ID is a domain-separated
+digest of the token and can link submissions across months. A PHP rebuild,
+target symlink release switch, or retry can reuse the same monthly slot.
+Independent installations can have different tokens for the same source.
+The token proves possession and does not establish real-world project
+ownership or prevent deliberate generation of additional tokens.
+
+## Operation and platform verification
+
+Invoke the same logical target under the same OS account after deployment
+or through a scheduler. A deployment hook covers months with deployments.
+For coverage every month, schedule a separate invocation. Keep the supplied
+target path and private state stable as releases change. Census resolves the
+source after associating the logical path with the saved token and receipt.
+
+```sh
+/path/to/php --census /srv/app/current
+/path/to/php --census status /srv/app/current
+/path/to/php --census export /srv/app/current
+/path/to/php --census off /srv/app/current
+```
+
+The current resource measurements used a separate CLI process for each
+export and report candidate source bytes. Kernel-level bytes read remain
+unmeasured. The implementation status records the warm and first-run
+measurements, comparison with ordinary CLI execution, and build variants.
+[Resource measurements](../../IMPLEMENTATION_STATUS.md#resource-measurements)
+
+| Platform | Current evidence |
+| --- | --- |
+| macOS arm64 | Regular, AddressSanitizer and minimal CLI builds, a minimal Bzip2 variant, local Unix socket workflow and ordinary FastCGI requests |
+| Linux | Local scanning and transport code are present. Native verification of the `/proc/self/fd` socket path, `SO_PEERCRED`, the CLI suite and FPM is pending. The local Docker engine did not remain running during verification. |
+| Other POSIX | The local CLI uses POSIX APIs. Compilation and test execution remain unverified. The local transport is limited to macOS and Linux. |
+| Windows | The CLI excludes Census startup and the help entry. Census support would need native traversal, state, and permission handling followed by platform tests. |
+
+Run the following from the php-src source tree with an ordinary user and
+paths to binaries built from that tree. Use a build with CLI and FPM for
+the full probe. The optional second CLI can have a different configuration.
+
+```sh
+TEST_PHP_EXECUTABLE="$php_cli" "$php_cli" run-tests.php -j1 \
+  sapi/cli/tests/census*.phpt sapi/cli/tests/003.phpt sapi/cli/tests/003-2.phpt
+python3 -B scripts/dev/census/test_receiver.py "$php_cli"
+python3 -B scripts/dev/census/test_transport.py "$php_cli" "$second_php_cli"
+python3 -B scripts/dev/census/test_fpm.py "$php_fpm"
+```
+
+The reference receiver uses Python's standard library and SQLite. Start it
+under the same OS account as the test clients with an owner-only disposable
+state directory and trusted local PHP executables. The fixtures use synthetic
+source. Repeating `--php` permits several complete contracts, including
+different builds with the same PHP version. Use a newly prepared receiver
+directory for each test run.
+
+```sh
+python3 -B scripts/dev/census/server.py --state-directory "$test_census_state" \
+  --php "$php_cli" --php "$second_php_cli"
+```
+
+The CLI locates the receiver through its own Census state root. The transport
+tests set up the corresponding disposable home and use the platform-specific
+state layout. On Linux, the client expects procfs for the private socket path.
+
+## Retention and access
+
+The client keeps up to two monthly snapshots and one current receipt per
+target. It retains the private token through consent changes and deployments.
+Opting out cancels future submissions for the target. An already accepted
+report remains in the receiver database. The local receiver persists receipt,
+period, ID and sanitized report. An unconsumed lease is valid for 90 seconds,
+and expired entries are pruned when preflight grants a new lease. The
+reference implementation leaves accepted records to operator-managed
+retention. It accepts no remote deletion requests.
+
+A public service would need a published raw-report retention and deletion
+policy, including database backups. Keeping content and receipt data for
+different durations is possible if the current month's durable monthly slot
+still enforces duplicate suppression. Deleting a report must account for
+copies and backups as well as derived outputs. Raw reports are restricted to
+authorized operators and analysts. Logs across the listener, proxy, gateway,
+load balancer, application and error reporting need review for bodies,
+authorization, deduplication IDs, client addresses and identifying request
+metadata. Audit that behavior with synthetic traffic and inspect affected
+stores before enabling public submission.
+
+## Public transport decision
+
+The current transport uses an owner-only Unix socket and peer UID checks.
+It has no public listener configuration. Local collection has no upload-only
+library requirement. Before a public endpoint exists, select the operators,
+transport, retention and logging policy and verify the chosen client on each
+enabled platform.
+
+- Direct HTTPS exposes the client IP and timing to the service or its TLS
+  terminator. Optional libcurl is a candidate for this topology. It supports
+  verification of both the certificate trust chain and the server name.
+  Keep both enabled, restrict the transport to the reviewed HTTPS endpoint,
+  and keep credential material out of URLs and diagnostic traces.
+  [Certificate verification](https://curl.se/libcurl/c/CURLOPT_SSL_VERIFYPEER.html)
+  [Hostname verification](https://curl.se/libcurl/c/CURLOPT_SSL_VERIFYHOST.html)
+- Oblivious HTTP can separate the client address, seen by a relay, from the
+  decrypted request, seen by a gateway. Evaluate maintained RFC 9458 library
+  support, key configuration and rotation, relay and gateway operational
+  independence, and size or timing correlation. The Census gateway still
+  sees the stable ID in the authenticated request and can link its reports.
+  [RFC 9458 privacy considerations](https://www.rfc-editor.org/rfc/rfc9458.html#section-6)
+
+The deployment decision depends on whether the service may observe the
+submitting address and whether independently operated components are
+available. The local receiver supplies evidence for authorization, strict
+admission, transactional receipts and consent behavior. A public service
+would need its own concurrency limits, abuse controls, log audit, and
+transport failure tests.
