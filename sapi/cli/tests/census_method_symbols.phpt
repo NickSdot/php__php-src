@@ -33,8 +33,8 @@ PrivateVersionCanary;
 PrivateClockCanary::class;
 PHP);
 
-function runCensus(string $argument): string {
-    $process = proc_open([PHP_BINARY, '--census', $argument], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+function runCensus(string ...$arguments): string {
+    $process = proc_open([PHP_BINARY, '--census', ...$arguments], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $stdout = stream_get_contents($pipes[1]);
     $stderr = stream_get_contents($pipes[2]);
     fclose($pipes[1]);
@@ -44,7 +44,7 @@ function runCensus(string $argument): string {
     }
     return $stdout;
 }
-$stdout = runCensus($root);
+$stdout = runCensus('export', $root);
 var_dump(str_contains($stdout, 'Canary'));
 $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
 $rules = json_decode(runCensus('--build-rules'), true, flags: JSON_THROW_ON_ERROR);

@@ -25,7 +25,7 @@ $reference =& $privateArrayCanary[1];
 array_key_exists(null, []);
 PHP);
 
-$process = proc_open([PHP_BINARY, '--census', $root], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$process = proc_open([PHP_BINARY, '--census', 'export', $root], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 $stdout = stream_get_contents($pipes[1]);
 $stderr = stream_get_contents($pipes[2]);
 fclose($pipes[1]);

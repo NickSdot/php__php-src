@@ -20,7 +20,7 @@ chmod($source . '/private.php', 0000);
 file_put_contents($source . '/oversize.php', '<?php $value = (integer) 1;' . str_repeat('$a = 0;', 3000));
 file_put_contents($source . '/valid.php', '<?php $value = (int) 1;');
 
-$process = proc_open([PHP_BINARY, '--census', $source], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$process = proc_open([PHP_BINARY, '--census', 'export', $source], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 $report = json_decode(stream_get_contents($pipes[1]), true, flags: JSON_THROW_ON_ERROR);
 var_dump(stream_get_contents($pipes[2]));
 fclose($pipes[1]);

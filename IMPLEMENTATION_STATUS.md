@@ -6,13 +6,14 @@ The source baseline is php-src
 ## Local CLI proof
 
 ```sh
-php --census /path/to/application
-phpbuild php --census php-census-handoff/fixtures
+php --census export /path/to/application
+phpbuild php --census export php-census-handoff/fixtures
 ```
 
-Place `--census` first. The default target is the current directory. Census
-writes the JSON report to stdout. It selects its startup mode before reading
-PHP configuration and establishes parser state with fixed INI settings. The
+Place `--census` first. The default target is the current directory. An
+explicit export writes the JSON report to stdout. Census selects its startup
+mode before reading PHP configuration and establishes parser state with
+fixed INI settings. The
 CLI scanner uses directory-relative file descriptors to bound traversal and
 Zend scanner events to retain original spellings during native AST parsing.
 Names used to resolve imports are discarded with the file's AST.
@@ -49,9 +50,9 @@ directories, and deduplicates hard-linked files. Limits include 4 MiB per
 source, 8,192 lexer events per parse, AST depth 256, 100,000 directory
 entries, and a 30-second deadline checked between entries. Counts are
 bucketed. Coverage is partial and unimplemented fact families are null.
-The local report uses null for period, deduplication ID and unmeasured
-dependency coverage counters. The handoff's complete-report schema requires
-values for those fields.
+Explicit exports use null for period and deduplication ID. Scheduled local
+snapshots fill those fields. Unmeasured dependency coverage counters are
+null. The handoff's complete-report schema requires values for those fields.
 
 The environment reports the scanner's OS, architecture, SAPI and build
 flags. Census reads a regular `php.ini` at the selected root in raw mode.
@@ -89,11 +90,40 @@ substitutes the public release for that package's standalone facts. A
 matched name with modified bytes is measured locally. A lock entry alone
 does not establish installation. [Public release](https://github.com/php-fig/log/tree/3.0.2)
 
+## Local lifecycle
+
+```sh
+php --census /srv/app/current
+php --census status /srv/app/current
+php --census off /srv/app/current
+php --census local /srv/app/current
+```
+
+Use the first command after deployment or from a monthly scheduler under the
+same OS account. A deployment-only hook covers months with deployment activity.
+Default local mode saves one sanitized snapshot per UTC month. The current
+snapshot serves as the local due marker. The two newest snapshots are retained.
+`status` shows consent, the last local and accepted periods, coverage, and
+the next due period. `off` disables scheduled collection. `export` explicitly
+scans on demand with no persistent-state access.
+
+State lives under `~/Library/Application Support/php-census` on macOS and
+`$XDG_STATE_HOME/php-census` or `~/.local/state/php-census` on other POSIX
+systems. A supplied logical path is keyed before symlink traversal. The
+per-target lock protects atomic, owner-only token and snapshot updates.
+Release changes preserve a 256-bit random token whose domain-separated
+digest appears in saved reports. The state lookup hash and token stay private.
+`on` records permission for that target and reports that submission is
+unavailable. `local` and `off` revoke that permission. No mode opens a network
+connection in this implementation.
+
 ## Verification
 
-- The latest CLI run passed all 13 selected PHPTs on macOS arm64, including
-  custom dependency roots, out-of-root paths, symlinks, hard-link
-  deduplication, and a non-execution sentinel. The preceding 57-test run passed,
+- The latest CLI run passed all 15 selected PHPTs on macOS arm64, including
+  consent changes, release switching, snapshot rotation, custom dependency
+  roots, symlinks, hard-link deduplication and a non-execution sentinel.
+  An additional 180 invocations across 30 fresh homes left one monthly
+  snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
   `exit` behavior, and tokenizer parsing. Serial regeneration followed a
   parallel Bison output rename failure. The build's unrelated `dl_test`
@@ -128,8 +158,7 @@ does not establish installation. [Public release](https://github.com/php-fig/log
 Next are rules for optional extensions absent from the build, wider source
 and configuration coverage, native platform coverage, and the full
 Laravel.io comparison.
-The local proof uses POSIX APIs and has been tested on macOS. The wider
-public artifact catalogue, durable per-target state, deduplication,
-scheduling and submission remain later milestones. The collector covers
-the compiled grammar and its current bounded inference. A generated
+The local proof uses POSIX APIs and has been tested on macOS. A wider
+public artifact catalogue, accepted receipts and submission remain open.
+The collector covers the compiled grammar and its current bounded inference. A generated
 contract and the full 107-proposal coverage audit remain pending.

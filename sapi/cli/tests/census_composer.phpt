@@ -51,7 +51,7 @@ file_put_contents($vendor . '/composer/installed.php',
     '<?php file_put_contents(' . var_export($root . '/executed', true) . ', "PrivateExecutionCanary");');
 
 function runCensus(string $root): array {
-    $process = proc_open([PHP_BINARY, '--census', $root], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $process = proc_open([PHP_BINARY, '--census', 'export', $root], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $output = stream_get_contents($pipes[1]);
     $errors = stream_get_contents($pipes[2]);
     fclose($pipes[1]);

@@ -497,7 +497,8 @@ static void php_cli_usage(char *argv0)
 				"  --ini            Show configuration file names\n"
 				"  --ini=diff       Show INI entries that differ from the built-in default\n"
 #ifndef PHP_WIN32
-				"  --census [path]  Collect local PHP source facts as JSON\n"
+				"  --census [path]  Collect local PHP source facts when due\n"
+				"  --census {export,status,local,on,off} [path]\n"
 #endif
 				"\n"
 				"  --rf <name>      Show information about function <name>.\n"
@@ -1276,11 +1277,6 @@ PHP_CLI_API int do_php_cli(int argc, char *argv[])
 #ifndef PHP_WIN32
 	census_mode = argc > 1 && strcmp(argv[1], "--census") == 0;
 	if (census_mode) {
-		if (argc > 3) {
-			fputs("Usage: php --census [path]\n", stderr);
-			exit_status = 1;
-			goto out;
-		}
 		/* Do not read configuration or honor startup options in Census mode. */
 		ini_ignore = 1;
 		php_ini_builder_prepend_literal(&ini_builder,
@@ -1382,7 +1378,7 @@ exit_loop:
 	zend_first_try {
 #ifndef PHP_WIN32
 		if (census_mode) {
-			exit_status = php_cli_census_run(argc == 3 ? argv[2] : ".");
+			exit_status = php_cli_census_run(argc - 2, argv + 2);
 		} else
 #endif
 		{

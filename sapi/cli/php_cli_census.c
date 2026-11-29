@@ -660,7 +660,7 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 }
 
 /* Takes ownership of the document. */
-static bool census_write_json(zval *document)
+bool php_cli_census_write_json(zval *document)
 {
 	smart_str json = {0};
 	zend_result encoded = php_json_encode(&json, document, PHP_JSON_PRETTY_PRINT);
@@ -669,15 +669,27 @@ static bool census_write_json(zval *document)
 		&& fwrite(ZSTR_VAL(json.s), 1, ZSTR_LEN(json.s), stdout) == ZSTR_LEN(json.s)
 		&& fputc('\n', stdout) != EOF && fflush(stdout) == 0;
 	smart_str_free(&json);
+	if (!written) {
+		fputs("Census could not write JSON output.\n", stderr);
+	}
 	return written;
 }
 
 /* Takes ownership of environment. */
-static bool census_write_report(const census_scan *application_scan, const census_scan *dependency_scan,
-		zval *environment, const census_composer *composer)
+static void census_build_report(zval *report, const census_scan *application_scan,
+		const census_scan *dependency_scan, zval *environment, const census_composer *composer,
+		const char *period, const char *dedup_id)
 {
-	zval report, coverage, application, dependencies, application_coverage, dependency_coverage, package_report;
-	array_init(&report);
+	zval coverage, application, dependencies, application_coverage, dependency_coverage, package_report;
+	array_init(report);
+	/* Keep the period first so a due check can read a snapshot's fixed-size prefix. */
+	if (period) {
+		add_assoc_string(report, "period", period);
+		add_assoc_string(report, "dedup_id", dedup_id);
+	} else {
+		add_assoc_null(report, "period");
+		add_assoc_null(report, "dedup_id");
+	}
 	array_init(&coverage);
 	array_init(&application);
 	census_report_group(&application_coverage, application_scan, &application);
@@ -691,35 +703,20 @@ static bool census_write_report(const census_scan *application_scan, const censu
 	php_cli_census_composer_report(&package_report, composer);
 	add_assoc_zval(&coverage, "application", &application_coverage);
 	add_assoc_zval(&coverage, "other_dependencies", &dependency_coverage);
-	add_assoc_string(&report, "php_version", PHP_VERSION);
-	add_assoc_null(&report, "period");
-	add_assoc_null(&report, "dedup_id");
-	add_assoc_zval(&report, "environment", environment);
-	add_assoc_zval(&report, "composer", &package_report);
-	add_assoc_zval(&report, "coverage", &coverage);
-	add_assoc_zval(&report, "application", &application);
-	add_assoc_zval(&report, "other_dependencies", &dependencies);
-
-	return census_write_json(&report);
+	add_assoc_string(report, "php_version", PHP_VERSION);
+	add_assoc_zval(report, "environment", environment);
+	add_assoc_zval(report, "composer", &package_report);
+	add_assoc_zval(report, "coverage", &coverage);
+	add_assoc_zval(report, "application", &application);
+	add_assoc_zval(report, "other_dependencies", &dependencies);
 }
 
-static int census_collect(const char *path)
+bool php_cli_census_collect(const char *path, const char *period, const char *dedup_id, zval *report)
 {
-	if (strcmp(path, "--build-rules") == 0) {
-		zval rules;
-		php_cli_census_api_rules(&rules);
-		php_cli_census_composer_rules(&rules);
-		if (!census_write_json(&rules)) {
-			fputs("Census could not write the build rules.\n", stderr);
-			return 1;
-		}
-		return 0;
-	}
-
 	int directory = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (directory == -1) {
 		fputs("Census could not open the selected directory.\n", stderr);
-		return 1;
+		return false;
 	}
 
 	zval environment;
@@ -758,18 +755,14 @@ static int census_collect(const char *path)
 	zend_hash_sort(&dependencies.facts.call_shapes, census_compare_calls, false);
 	zend_hash_sort(&dependencies.facts.symbol_uses, census_compare_calls, false);
 
-	bool written = census_write_report(&application, &dependencies, &environment, &collection.composer);
+	census_build_report(report, &application, &dependencies, &environment, &collection.composer, period, dedup_id);
 	census_scan_destroy(&dependencies);
 	census_scan_destroy(&application);
 	php_cli_census_composer_destroy(&collection.composer);
-	if (!written) {
-		fputs("Census could not write a report.\n", stderr);
-		return 1;
-	}
-	return 0;
+	return true;
 }
 
-int php_cli_census_run(const char *path)
+int php_cli_census_run(int argc, char *const argv[])
 {
 	if (php_request_startup() == FAILURE) {
 		fputs("Census could not initialize the parser.\n", stderr);
@@ -777,7 +770,7 @@ int php_cli_census_run(const char *path)
 	}
 	volatile int status = 1;
 	zend_try {
-		status = census_collect(path);
+		status = php_cli_census_workflow(argc, argv);
 	} zend_catch {
 		fputs("Census could not finish the scan.\n", stderr);
 	} zend_end_try();

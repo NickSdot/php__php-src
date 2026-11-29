@@ -36,7 +36,7 @@ function runCensusChild(array $args): array {
     return [proc_close($process), $stdout, $stderr];
 }
 
-[$status, $stdout, $stderr] = runCensusChild(['--census', $root]);
+[$status, $stdout, $stderr] = runCensusChild(['--census', 'export', $root]);
 var_dump($status, $stderr);
 var_dump(json_decode($stdout, true, flags: JSON_THROW_ON_ERROR)['php_version'] === PHP_VERSION);
 var_dump(file_exists($root . '/sentinel'));
