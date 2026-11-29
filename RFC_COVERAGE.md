@@ -29,6 +29,7 @@ absent from the build.
 | [Configuration](sapi/cli/tests/census_configuration.phpt), [isolated startup](sapi/cli/tests/census_preload.phpt) | Allowlisted raw INI categories and unavailable observations, isolated startup with workload sentinels |
 | [Build environment](sapi/cli/tests/census_build_environment.phpt) | Public registered modules, built-in PDO drivers, ODBC manager and LDAP provider evidence |
 | [Output callbacks](sapi/cli/tests/census_output_callbacks.phpt) | Inline and named callback binding, aggregate return types, fallthrough, direct writes, one-hop output and unresolved effects |
+| [Serialized payloads](sapi/cli/tests/census_serialized_payloads.phpt) | Same-call literal grammar, nested uppercase-S tokens, opaque data, malformed input and parser limits |
 
 Run the public probes with a built CLI.
 
@@ -43,7 +44,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.4-01 | DOM properties | Partial | Direct reads of `DOMDocument::$actualEncoding` and `::$config` on a constructed receiver. DOMEntity acquisition, variable receivers and their access contexts remain unresolved. |
 | PHP-8.4-02 | DOM getFeature | Unavailable | `DOMImplementation::getFeature` is absent from the build registry. Historical member recognition needs a source catalogue. |
 | PHP-8.4-03 | DOM_PHP_ERR | Partial | Direct `DOM_PHP_ERR` read and `constant` call facts. A string argument is uncoupled from the named constant. |
-| PHP-8.4-04 | Serialized uppercase S | Unavailable | `unserialize` call shapes have string length categories. The literal payload grammar and uppercase-S marker are unavailable. |
+| PHP-8.4-04 | Serialized uppercase S | Verified | The confirmed call retains uppercase-S presence or absence for recognized whole literal inputs. Quoted ordinary data and opaque bodies do not contribute tokens. Dynamic, malformed and capped literals remain unclassified. |
 | PHP-8.4-05 | Session ID options | Partial | The raw INI snapshot retains both configured declarations and valid integer domains. Out-of-range values, target defaults and effective session configuration remain unknown. |
 | PHP-8.4-06 | SplFixedArray wakeup | Partial | Direct calls of registered hooks on a constructed `SplFixedArray`. Declaration shapes link direct built-in ancestry to locally declared magic methods. Inherited hooks and transitive overrides remain unresolved. |
 | PHP-8.4-07 | XML callbacks | Partial | The XML registration functions and null or literal argument shapes. Callback resolution and association with an `xml_set_object` registration are unavailable. |

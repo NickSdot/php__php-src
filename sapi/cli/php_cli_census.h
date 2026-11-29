@@ -129,14 +129,22 @@ enum {
 	CENSUS_CLASS_NAME_STATES,
 };
 
+typedef enum {
+	CENSUS_SERIALIZED_UNKNOWN,
+	CENSUS_SERIALIZED_NO_UPPERCASE_S,
+	CENSUS_SERIALIZED_UPPERCASE_S,
+	CENSUS_SERIALIZED_STATES,
+} census_serialized_status;
+
 typedef struct {
 	uint8_t form;
 	uint8_t value;
 	uint8_t filter;
+	uint8_t serialized;
 } census_call_argument;
 
 /* Shapes are byte-array hash keys and contain only closed categories. */
-_Static_assert(sizeof(census_call_argument) == 3, "Unexpected padding in Census call argument");
+_Static_assert(sizeof(census_call_argument) == 4, "Unexpected padding in Census call argument");
 _Static_assert(CENSUS_FILTER_COUNT <= UINT8_MAX, "Census filter does not fit in a call shape");
 
 typedef enum {
@@ -472,6 +480,7 @@ typedef enum {
 /* Add facts from one source only after the parse and AST walk succeed. */
 census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts,
 	const zend_string *path, const census_psr4 *psr4);
+census_serialized_status php_cli_census_serialized_payload(const zend_string *input);
 const zend_internal_function *php_cli_census_signature(const char *name, size_t length);
 const zend_class_entry *php_cli_census_class(const char *name, size_t length);
 const zend_internal_function *php_cli_census_method(const zend_class_entry *ce, const char *name, size_t length);

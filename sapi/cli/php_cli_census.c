@@ -352,6 +352,11 @@ static void census_add_argument_value(zval *argument, unsigned int value)
 	add_assoc_string(argument, "expression", census_argument_values[value].expression);
 }
 
+static const char *const census_serialized_traits[CENSUS_SERIALIZED_STATES] = {
+	[CENSUS_SERIALIZED_NO_UPPERCASE_S] = "serialized_no_uppercase_s",
+	[CENSUS_SERIALIZED_UPPERCASE_S] = "serialized_uppercase_s",
+};
+
 static void census_report_argument(zval *argument, census_call_argument fact, const char *name)
 {
 	array_init(argument);
@@ -362,6 +367,10 @@ static void census_report_argument(zval *argument, census_call_argument fact, co
 	}
 
 	census_add_argument_value(argument, fact.value);
+	if (fact.serialized != CENSUS_SERIALIZED_UNKNOWN) {
+		zval *traits = zend_hash_str_find(Z_ARRVAL_P(argument), ZEND_STRL("traits"));
+		add_next_index_string(traits, census_serialized_traits[fact.serialized]);
+	}
 	if (fact.filter != CENSUS_FILTER_NONE) {
 		add_assoc_string(argument, "public_selector", php_cli_census_filter_name(fact.filter));
 	}
@@ -806,6 +815,7 @@ void php_cli_census_report_rules(zval *report)
 	CENSUS_ADD_NAMES("increment_operators", census_increment_operators);
 	census_add_names(&vocabulary, "increment_traits", census_increment_traits + 1, CENSUS_INCREMENT_TRAITS - 1);
 	census_add_names(&vocabulary, "guards", census_guard_names + 1, CENSUS_GUARD_COUNT - 1);
+	census_add_names(&vocabulary, "serialized_traits", census_serialized_traits + 1, CENSUS_SERIALIZED_STATES - 1);
 	CENSUS_ADD_NAMES("declaration_kinds", census_declaration_names);
 	CENSUS_ADD_NAMES("declaration_overlap", census_overlap_names);
 	CENSUS_ADD_NAMES("measured_families", census_measured_families);

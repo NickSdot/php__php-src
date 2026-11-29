@@ -40,6 +40,7 @@ class ReceiverTest(unittest.TestCase):
                 $function = strlen(...);
                 if (function_exists('strlen')) { strlen('x'); }
                 ob_start(static fn () => 'PrivateOutputCanary');
+                unserialize('S:1:"x";');
                 const PrivateConstantCanary = 1;
                 define('PrivateConstantCanary', 2);
             """)
@@ -242,6 +243,8 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report["application"]["functions"]["ob_start"]["calls"][0]["relations"][0].update({"callback": "private_canary"}),
             lambda report: report["application"]["functions"]["ob_start"]["calls"][0]["relations"][0].update({"transitive_output": 1}),
             lambda report: report["application"]["functions"]["strlen"]["calls"][0].update({"relations": []}),
+            lambda report: report["application"]["functions"]["unserialize"]["calls"][0]["arguments"][0]["traits"].append("private_canary"),
+            lambda report: report["application"]["functions"]["strlen"]["calls"][0]["arguments"][0]["traits"].append("serialized_uppercase_s"),
             lambda report: report["application"]["constant_redeclarations"][0].update({
                 "declarations": ["class_constant", "define_call"],
             }),
@@ -274,6 +277,8 @@ class ReceiverTest(unittest.TestCase):
             "kind": "callback_effect", "return_types": ["string"], "direct_output": False,
             "transitive_output": False, "fallthrough": False,
         }])
+        data = report["application"]["functions"]["unserialize"]["calls"][0]["arguments"][0]
+        self.assertEqual(data["traits"], ["multiple_bytes", "serialized_uppercase_s"])
         self.assertEqual(report["application"]["constant_redeclarations"], [{
             "declarations": ["global_constant", "define_call"], "overlap": "same_path", "count": "1",
         }])

@@ -146,6 +146,15 @@ Conditional bindings, unresolved calls and deeper call chains remain
 unknown. An analysis walks at most 512 nodes per body, 4,096 per file and
 48 AST levels. The report contains no callback names or literal values.
 
+Confirmed `unserialize()` calls add an uppercase-S presence or absence
+trait when the literal data argument matches the bounded serialization
+grammar. The collector checks lengths, nested pairs and hexadecimal escapes
+without decoding the data. It skips ordinary string contents and opaque
+custom-object bodies by byte length. Dynamic, malformed and oversized data
+keep the ordinary argument facts without a serialization trait. Limits are
+64 KiB, 1,024 grammar nodes and 32 levels per literal. Object availability,
+reference semantics and runtime deserialization effects remain unknown.
+
 Architecture facts include physical lines and namespace counts for parsed
 files, declaration shapes, and type histograms for parameters, returns,
 properties and class constants. Property rows preserve visibility, static
@@ -360,20 +369,20 @@ The public transport and logging review remains open.
 ## Proposal audit
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
-observations and remaining limits. It records 40 verified subsets,
-61 partial observations and six unavailable observations for this build.
+observations and remaining limits. It records 41 verified subsets,
+61 partial observations and five unavailable observations for this build.
 The public probes exercised 142 call targets, 27 symbol reads and 24 named
 argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 26 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 27 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
   constant declaration pairs, declaration and property facts, consent
   changes, release switching, snapshot rotation, PSR-4 path and case checks, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 26 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 27 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and

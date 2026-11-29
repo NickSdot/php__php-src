@@ -252,6 +252,7 @@ class ReportContract:
             require(shapes <= self.limits["call_shapes"])
             signature = signatures[name] or []
             selectors = self.rules["function_selectors"].get(name, {}) if family == "functions" else {}
+            serialized = family == "functions" and name == "unserialize"
             keys = ("count", "resolution", "arguments", "result_use")
             if family == "methods":
                 keys += ("receiver",)
@@ -266,7 +267,7 @@ class ReportContract:
                     choice(call["guard"], guards)
                 if family == "methods":
                     require(call["receiver"] == name.split("::", 1)[0])
-                self.arguments(call["arguments"], signature, selectors)
+                self.arguments(call["arguments"], signature, selectors, serialized)
                 if "relations" in call:
                     self.output_callback(call)
                 self.add_tuple(seen, call)
@@ -286,7 +287,7 @@ class ReportContract:
         for key in ("direct_output", "transitive_output", "fallthrough"):
             require(effect[key] is None or type(effect[key]) is bool)
 
-    def arguments(self, value, signature, selectors):
+    def arguments(self, value, signature, selectors, serialized=False):
         arguments = sequence(value, self.limits["call_arguments"])
         variadic = bool(signature and signature[-1]["variadic"])
         fixed = len(signature) - variadic
@@ -308,7 +309,11 @@ class ReportContract:
                         and argument["variadic_index"] == position - fixed and form == "positional")
             fields(argument, required, ("public_selector",))
             traits = {key: argument[key] for key in ("types", "traits", "expression")}
-            require(traits in self.vocabulary["argument_values"])
+            if serialized and position == 0 and type(traits["traits"]) is list and len(traits["traits"]) == 2:
+                require(traits["types"] == ["string"] and traits["expression"] == "literal" and traits["traits"][0] == "multiple_bytes")
+                choice(traits["traits"][1], self.vocabulary["serialized_traits"])
+            else:
+                require(traits in self.vocabulary["argument_values"])
             if "public_selector" in argument:
                 choice(argument["public_selector"], selectors.get(parameter["name"], ()))
                 require(traits == {"types": ["string"], "traits": ["multiple_bytes"], "expression": "literal"})

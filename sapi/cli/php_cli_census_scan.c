@@ -1333,6 +1333,8 @@ static void census_record_call(const zend_class_entry *receiver, const zend_inte
 				}
 			} else if (zend_string_equals_literal(signature->function_name, "ob_start")) {
 				callback = census_bound_callback(operands[0], scope, flow->callback_nodes_left, &arguments[0]);
+			} else if (zend_string_equals_literal(signature->function_name, "unserialize")) {
+				arguments[0].serialized = php_cli_census_serialized_payload(census_ast_string(operands[0]));
 			}
 		}
 		guard = census_call_guard(flow->guard, receiver, signature);
