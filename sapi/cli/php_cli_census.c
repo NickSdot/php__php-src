@@ -195,20 +195,24 @@ static void census_scan_directory(census_scan *scan, int directory, unsigned int
 	closedir(entries);
 }
 
-const char *php_cli_census_bucket(size_t count)
+const char *const php_cli_census_bucket_labels[CENSUS_BUCKET_COUNT] = {
+	"0", "1", "2-5", "6-20", "21-100", "101-500", "501+",
+};
+
+unsigned int php_cli_census_bucket_index(size_t count)
 {
-	static const struct {
-		size_t maximum;
-		const char *label;
-	} buckets[] = {
-		{0, "0"}, {1, "1"}, {5, "2-5"}, {20, "6-20"}, {100, "21-100"}, {500, "101-500"},
-	};
-	for (size_t i = 0; i < sizeof(buckets) / sizeof(buckets[0]); i++) {
-		if (count <= buckets[i].maximum) {
-			return buckets[i].label;
+	static const size_t maxima[CENSUS_BUCKET_COUNT - 1] = {0, 1, 5, 20, 100, 500};
+	for (unsigned int i = 0; i < CENSUS_BUCKET_COUNT - 1; i++) {
+		if (count <= maxima[i]) {
+			return i;
 		}
 	}
-	return "501+";
+	return CENSUS_BUCKET_COUNT - 1;
+}
+
+const char *php_cli_census_bucket(size_t count)
+{
+	return php_cli_census_bucket_labels[php_cli_census_bucket_index(count)];
 }
 
 static int census_compare_calls(Bucket *left, Bucket *right)
@@ -441,11 +445,80 @@ static void census_report_class_names(zval *rows, const census_source_facts *fac
 	}
 }
 
+static void census_report_grouped_attributes(zval *rows, const census_source_facts *facts)
+{
+	static const char *const targets[CENSUS_GROUPED_TARGETS] = {
+		[CENSUS_GROUPED_PROPERTY] = "property",
+		[CENSUS_GROUPED_CLASS_CONSTANT] = "class_constant",
+	};
+
+	array_init(rows);
+	for (size_t target = 0; target < CENSUS_GROUPED_TARGETS; target++) {
+		for (size_t bucket = 0; bucket < CENSUS_BUCKET_COUNT; bucket++) {
+			const size_t count = facts->grouped_attributes[target][bucket];
+			if (count == 0) {
+				continue;
+			}
+			zval row;
+			array_init(&row);
+			add_assoc_string(&row, "count", php_cli_census_bucket(count));
+			add_assoc_string(&row, "target", targets[target]);
+			add_assoc_string(&row, "declarations", php_cli_census_bucket_labels[bucket]);
+			add_next_index_zval(rows, &row);
+		}
+	}
+}
+
+static void census_report_array_offsets(zval *rows, const census_source_facts *facts)
+{
+	static const char *const operations[CENSUS_OFFSET_OPERATIONS] = {
+		[CENSUS_OFFSET_READ] = "read",
+		[CENSUS_OFFSET_WRITE] = "write",
+		[CENSUS_OFFSET_ISSET] = "isset",
+		[CENSUS_OFFSET_UNSET] = "unset",
+		[CENSUS_OFFSET_REFERENCE] = "reference",
+		[CENSUS_OFFSET_KEY_EXISTS] = "array_key_exists",
+	};
+	static const char *const types[CENSUS_OFFSET_TYPES] = {
+		[CENSUS_TYPE_UNKNOWN] = "unknown",
+		[CENSUS_TYPE_NULL] = "null",
+		[CENSUS_TYPE_BOOL] = "bool",
+		[CENSUS_TYPE_INT] = "int",
+		[CENSUS_TYPE_FLOAT] = "float",
+		[CENSUS_TYPE_STRING] = "string",
+		[CENSUS_TYPE_ARRAY] = "array",
+		[CENSUS_TYPE_OBJECT] = "object",
+	};
+
+	array_init(rows);
+	for (size_t op = 0; op < CENSUS_OFFSET_OPERATIONS; op++) {
+		for (size_t container = 0; container < CENSUS_OFFSET_TYPES; container++) {
+			for (size_t key = 0; key < CENSUS_OFFSET_TYPES; key++) {
+				const size_t count = facts->array_offsets[op][container][key];
+				if (count == 0) {
+					continue;
+				}
+				zval row, container_types, key_types;
+				array_init(&row);
+				array_init(&container_types);
+				array_init(&key_types);
+				add_next_index_string(&container_types, types[container]);
+				add_next_index_string(&key_types, types[key]);
+				add_assoc_zval(&row, "container_types", &container_types);
+				add_assoc_zval(&row, "key_types", &key_types);
+				add_assoc_string(&row, "operation", operations[op]);
+				add_assoc_string(&row, "count", php_cli_census_bucket(count));
+				add_next_index_zval(rows, &row);
+			}
+		}
+	}
+}
+
 static void census_report_group(zval *group, const census_scan *scan, zval *data)
 {
 	static const char *const unavailable[] = {
 		"architecture",
-		"array_offsets", "increments", "constant_redeclarations", "grouped_attributes", "guards",
+		"increments", "constant_redeclarations", "guards",
 	};
 	zval families;
 	array_init(&families);
@@ -476,9 +549,16 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 
 		zval syntax;
 		array_init(&syntax);
-		add_assoc_string(&syntax, "(int)", php_cli_census_bucket(scan->facts.canonical_int_casts));
-		add_assoc_string(&syntax, "(integer)", php_cli_census_bucket(scan->facts.integer_cast_aliases));
+		for (size_t i = 0; i < CENSUS_SYNTAX_COUNT; i++) {
+			add_assoc_string(&syntax, php_cli_census_syntax_names[i], php_cli_census_bucket(scan->facts.syntax[i]));
+		}
 		add_assoc_zval(data, "syntax", &syntax);
+		zval grouped_attributes;
+		census_report_grouped_attributes(&grouped_attributes, &scan->facts);
+		add_assoc_zval(data, "grouped_attributes", &grouped_attributes);
+		zval array_offsets;
+		census_report_array_offsets(&array_offsets, &scan->facts);
+		add_assoc_zval(data, "array_offsets", &array_offsets);
 
 		zval candidates, occurrences;
 		array_init(&candidates);
@@ -500,6 +580,8 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 	add_assoc_string(&families, "symbols", scan ? "partial" : "unavailable");
 	add_assoc_string(&families, "class_name_resolution", scan ? "partial" : "unavailable");
 	add_assoc_string(&families, "syntax", scan ? "partial" : "unavailable");
+	add_assoc_string(&families, "grouped_attributes", scan ? "partial" : "unavailable");
+	add_assoc_string(&families, "array_offsets", scan ? "partial" : "unavailable");
 	add_assoc_string(&families, "keyword_matches", scan ? "partial" : "unavailable");
 	add_assoc_zval(group, "families", &families);
 }

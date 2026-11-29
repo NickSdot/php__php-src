@@ -116,9 +116,122 @@ typedef enum {
 	CENSUS_SYMBOL_USE_COUNT,
 } census_symbol_use;
 
+#define CENSUS_SYNTAX_RULES(X) \
+	X(CAST_INT, "(int)") \
+	X(CAST_INTEGER, "(integer)") \
+	X(CAST_BOOL, "(bool)") \
+	X(CAST_BOOLEAN, "(boolean)") \
+	X(CAST_FLOAT, "(float)") \
+	X(CAST_DOUBLE, "(double)") \
+	X(CAST_STRING, "(string)") \
+	X(CAST_BINARY, "(binary)") \
+	X(STRICT_ON, "declare(strict_types=1)") \
+	X(STRICT_OFF, "declare(strict_types=0)") \
+	X(STRICT_OMITTED, "declare(strict_types omitted)") \
+	X(NAMESPACE, "namespace") \
+	X(USE_CLASS, "use_class") \
+	X(USE_FUNCTION, "use_function") \
+	X(USE_CONST, "use_const") \
+	X(SHORT_ARRAY, "short_array") \
+	X(LONG_ARRAY, "array()") \
+	X(LIST, "list()") \
+	X(SHORT_DESTRUCTURING, "short_destructuring") \
+	X(FOREACH_LIST, "foreach_list()") \
+	X(FOREACH_SHORT, "foreach_short_destructuring") \
+	X(CASE_COLON, "case:") \
+	X(CASE_SEMICOLON, "case;") \
+	X(DEFAULT_COLON, "default:") \
+	X(DEFAULT_SEMICOLON, "default;") \
+	X(BACKTICKS, "backticks") \
+	X(NEW_NO_PARENS, "new_without_parentheses") \
+	X(NEW_PARENS, "new_with_parentheses") \
+	X(MATCH, "match") \
+	X(SWITCH, "switch") \
+	X(RETURN_FINALLY, "return_in_finally") \
+	X(TRY, "try") \
+	X(FINALLY, "finally") \
+	X(THROW, "throw") \
+	X(GOTO, "goto") \
+	X(YIELD, "yield") \
+	X(YIELD_FROM, "yield_from") \
+	X(REF_ASSIGN, "reference_assignment") \
+	X(REF_PARAM, "reference_parameter") \
+	X(REF_RETURN, "reference_return") \
+	X(ATTRIBUTE, "attribute") \
+	X(GROUPED_PROPERTY, "attribute_grouped_property") \
+	X(GROUPED_CONSTANT, "attribute_grouped_constant") \
+	X(HOOK, "property_hook") \
+	X(PROMOTION, "constructor_promotion") \
+	X(NAMED_ARG, "named_argument") \
+	X(UNPACK_ARG, "argument_unpack") \
+	X(FIRST_CLASS_CALLABLE, "first_class_callable") \
+	X(DYNAMIC_CALL, "dynamic_function_call") \
+	X(DYNAMIC_CLASS, "dynamic_class_name") \
+	X(VARIABLE_VARIABLE, "variable_variable") \
+	X(EVAL, "eval") \
+	X(SILENCE, "error_suppression") \
+	X(MAGIC_NAMESPACE, "__NAMESPACE__") \
+	X(INCLUDE, "include") \
+	X(REQUIRE, "require") \
+	X(INCLUDE_ONCE, "include_once") \
+	X(REQUIRE_ONCE, "require_once") \
+	X(STRICT_COMPARE, "strict_comparison") \
+	X(LOOSE_COMPARE, "loose_comparison") \
+	X(NULLSAFE, "nullsafe_access") \
+	X(ANON_CLASS, "anonymous_class") \
+	X(CLOSURE, "closure") \
+	X(ARROW, "arrow_function") \
+	X(ENUM, "enum") \
+	X(FIBER_TYPE, "fiber_type_reference")
+
+typedef enum {
+#define CENSUS_SYNTAX_ID(id, name) CENSUS_SYNTAX_##id,
+	CENSUS_SYNTAX_RULES(CENSUS_SYNTAX_ID)
+#undef CENSUS_SYNTAX_ID
+	CENSUS_SYNTAX_COUNT,
+} census_syntax;
+
+enum {
+	CENSUS_GROUPED_PROPERTY,
+	CENSUS_GROUPED_CLASS_CONSTANT,
+	CENSUS_GROUPED_TARGETS,
+	CENSUS_BUCKET_COUNT = 7,
+};
+
+typedef enum {
+	CENSUS_OFFSET_READ,
+	CENSUS_OFFSET_WRITE,
+	CENSUS_OFFSET_ISSET,
+	CENSUS_OFFSET_UNSET,
+	CENSUS_OFFSET_REFERENCE,
+	CENSUS_OFFSET_KEY_EXISTS,
+	CENSUS_OFFSET_OPERATIONS,
+} census_offset_operation;
+
+typedef enum {
+	CENSUS_TYPE_UNKNOWN,
+	CENSUS_TYPE_NULL,
+	CENSUS_TYPE_BOOL,
+	CENSUS_TYPE_INT,
+	CENSUS_TYPE_FLOAT,
+	CENSUS_TYPE_STRING,
+	CENSUS_TYPE_ARRAY,
+	CENSUS_TYPE_OBJECT,
+	CENSUS_OFFSET_TYPES,
+} census_offset_type;
+
 typedef struct {
-	size_t canonical_int_casts;
-	size_t integer_cast_aliases;
+	const zend_ast *parent;
+	census_offset_operation offset_operation;
+	bool in_finally;
+	bool destructuring;
+} census_syntax_context;
+
+typedef struct {
+	size_t syntax[CENSUS_SYNTAX_COUNT];
+	size_t grouped_attributes[CENSUS_GROUPED_TARGETS][CENSUS_BUCKET_COUNT];
+	size_t array_offsets[CENSUS_OFFSET_OPERATIONS][CENSUS_OFFSET_TYPES][CENSUS_OFFSET_TYPES];
+	bool saw_strict_types;
 	size_t namespace_constants;
 	size_t namespace_constant_case_variants;
 	size_t unresolved_calls;
@@ -146,6 +259,12 @@ zend_string *php_cli_census_member_name(const zend_class_entry *ce, const zend_s
 extern const char *const php_cli_census_symbol_families[CENSUS_SYMBOL_FAMILY_COUNT];
 extern const char *const php_cli_census_symbol_uses[CENSUS_SYMBOL_USE_COUNT];
 void php_cli_census_api_rules(zval *report);
+extern const char *const php_cli_census_syntax_names[CENSUS_SYNTAX_COUNT];
+void php_cli_census_syntax_token(census_source_facts *facts, int token, const char *text, size_t length);
+void php_cli_census_syntax_node(census_source_facts *facts, zend_ast *ast, census_syntax_context context);
+census_syntax_context php_cli_census_syntax_child(zend_ast *parent, uint32_t child_index, census_syntax_context context);
+unsigned int php_cli_census_bucket_index(size_t count);
+extern const char *const php_cli_census_bucket_labels[CENSUS_BUCKET_COUNT];
 const char *php_cli_census_bucket(size_t count);
 void php_cli_census_environment(zval *environment, const zend_string *configuration);
 int php_cli_census_run(const char *path);

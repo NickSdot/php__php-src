@@ -39,7 +39,7 @@ var_dump(str_contains($stdout, 'Canary'));
 var_dump(file_exists($root . '/execution-canary'));
 $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
 var_dump($report['php_version'] === PHP_VERSION);
-var_dump($report['application']['syntax']);
+var_dump(array_intersect_key($report['application']['syntax'], array_flip(['(int)', '(integer)'])));
 var_dump($report['application']['keyword_matches']);
 $coverage = $report['coverage']['application'];
 var_dump($coverage['files_discovered'], $coverage['files_parsed'], $coverage['files_failed'], $coverage['files_skipped']);

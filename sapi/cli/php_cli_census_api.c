@@ -240,4 +240,10 @@ void php_cli_census_api_rules(zval *report)
 	add_assoc_zval(report, "functions", &functions);
 	add_assoc_zval(report, "methods", &methods);
 	add_assoc_zval(report, "symbols", &symbols);
+	zval syntax;
+	array_init_size(&syntax, CENSUS_SYNTAX_COUNT);
+	for (size_t i = 0; i < CENSUS_SYNTAX_COUNT; i++) {
+		add_next_index_string(&syntax, php_cli_census_syntax_names[i]);
+	}
+	add_assoc_zval(report, "syntax", &syntax);
 }

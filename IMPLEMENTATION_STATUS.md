@@ -60,12 +60,22 @@ retain only categories, and substitutions and defaults remain unknown.
 Path- and host-scoped sections are excluded from this snapshot. Missing,
 unreadable or malformed configuration yields unavailable INI data.
 
+The build exports 66 syntax rules. The collector combines original cast
+tokens with AST facts for constructor parentheses, switch terminators,
+destructuring, references, declarations, calls, and control flow.
+`return_in_finally` follows the current declaration scope. Grouped
+attribute facts preserve the declaration kind and group-size bucket.
+Array-offset tuples record source access context and bounded container and
+key types, including confirmed `array_key_exists` calls. Unproven types and
+omitted append indices are unknown. No PHPDoc facts are reported yet.
+
 ## Verification
 
-- Build and serial PHPT tests on macOS arm64. Nine Census tests and the
-  existing CLI argument test passed. An earlier run also included the
-  Windows-only argument test, which was skipped. The build's unrelated
-  `dl_test` module was omitted after a Darwin libtool link failure.
+- Build and serial PHPT tests on macOS arm64. All 57 selected tests passed,
+  including the Census suite, ordinary CLI arguments, Zend constructor and
+  `exit` behavior, and tokenizer parsing. Serial regeneration followed a
+  parallel Bison output rename failure. The build's unrelated `dl_test`
+  module was omitted after a Darwin libtool link failure.
 - The startup test verifies that plain CLI runs configured preload and
   prepend code, and Census leaves both sentinel files absent. The source
   tests cover malformed followed by valid input, unsupported and
@@ -76,8 +86,8 @@ unreadable or malformed configuration yields unavailable INI data.
   allowlists and signatures populated from the generated rules. The build
   exported 2,195 function names and 4,777 public method entries. The
   Laravel.io source-only check covered 22 public function names and one
-  public method and used
-  `7136556cb30c6e214afe94d04efb755c5f73a637`, which declares
+  public method. It observed 29 syntax categories and eight offset tuples
+  on `7136556cb30c6e214afe94d04efb755c5f73a637`, which declares
   `^8.3 || ^8.4`. Census reported zero parse failures and four manually
   sampled canonical casts fell into its `2-5` bucket. Dependency and
   unimplemented fact families still need verification.

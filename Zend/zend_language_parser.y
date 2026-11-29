@@ -274,7 +274,7 @@ static YYSIZE_T zend_yytnamerr(char*, const char*);
 %type <ast> implements_list case_list if_stmt_without_else
 %type <ast> non_empty_parameter_list argument_list non_empty_argument_list property_list
 %type <ast> class_const_list class_const_decl class_name_list trait_adaptations method_body non_empty_for_exprs
-%type <ast> ctor_arguments alt_if_stmt_without_else trait_adaptation_list lexical_vars
+%type <ast> ctor_arguments anonymous_ctor_arguments alt_if_stmt_without_else trait_adaptation_list lexical_vars
 %type <ast> lexical_var_list encaps_list
 %type <ast> array_pair non_empty_array_pair_list array_pair_list possible_array_pair
 %type <ast> isset_variable type return_type type_expr type_without_static
@@ -1225,12 +1225,13 @@ non_empty_for_exprs:
 ;
 
 anonymous_class:
-		anonymous_class_modifiers_optional T_CLASS { $<num>$ = CG(zend_lineno); } ctor_arguments
+		anonymous_class_modifiers_optional T_CLASS { $<num>$ = CG(zend_lineno); } anonymous_ctor_arguments
 		extends_from implements_list backup_doc_comment '{' class_statement_list '}' {
 			zend_ast *decl = zend_ast_create_decl(
 				ZEND_AST_CLASS, ZEND_ACC_ANON_CLASS | $1, $<num>3, $7, NULL,
 				$5, $6, $9, NULL, NULL);
-			$$ = zend_ast_create(ZEND_AST_NEW, decl, $4);
+			$$ = zend_ast_create_ex(ZEND_AST_NEW, $4 ? 0 : ZEND_NEW_WITHOUT_PARENS,
+				decl, $4 ? $4 : zend_ast_create_list(0, ZEND_AST_ARG_LIST));
 		}
 ;
 
@@ -1245,7 +1246,8 @@ new_dereferenceable:
 
 new_non_dereferenceable:
 		T_NEW class_name_reference
-			{ $$ = zend_ast_create(ZEND_AST_NEW, $2, zend_ast_create_list(0, ZEND_AST_ARG_LIST)); }
+			{ $$ = zend_ast_create_ex(ZEND_AST_NEW, ZEND_NEW_WITHOUT_PARENS,
+				$2, zend_ast_create_list(0, ZEND_AST_ARG_LIST)); }
 ;
 
 expr:
@@ -1482,6 +1484,11 @@ backticks_expr:
 
 ctor_arguments:
 		%empty	{ $$ = zend_ast_create_list(0, ZEND_AST_ARG_LIST); }
+	|	argument_list { $$ = $1; }
+;
+
+anonymous_ctor_arguments:
+		%empty	{ $$ = NULL; }
 	|	argument_list { $$ = $1; }
 ;
 
