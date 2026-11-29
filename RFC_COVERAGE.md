@@ -1,7 +1,7 @@
 # Census coverage of the PHP 8.4–8.6 deprecation votes
 
 This audit covers the 107 closed votes identified in the handoff. It records
-source and configuration evidence from the macOS arm64 Census build of
+source and configuration evidence from macOS arm64 Census builds of
 `8.7.0-dev`. Each row retains the proposal ID from the handoff. Vote outcomes
 and PHP runtime behavior are separate from the observations in this audit.
 
@@ -135,7 +135,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.6-10 | array_walk object input | Verified | The public names and first argument slot distinguish known object input. Runtime expression types stay unknown. |
 | PHP-8.6-11 | Zlib option objects | Verified | Initializer and option presence, with a named object cast and a named array tested. |
 | PHP-8.6-12 | Zlib filter options | Verified | The known Zlib selector, append/prepend API and options type occupy the same tuple. Dynamic selector or parameter values remain unknown. |
-| PHP-8.6-13 | Bzip2 filter options | Unavailable | The build omits the Bzip2 factory. Tests cover the unavailable registry path. An enabled build still needs its positive check. |
+| PHP-8.6-13 | Bzip2 filter options | Verified | A Bzip2-enabled macOS CLI retains both concrete selectors, append and prepend API identities, and object, array and unknown options on the same calls. The standard build leaves selectors unavailable when the factory is absent. |
 | PHP-8.6-14 | mb_convert_variables objects | Partial | Fixed and variadic positions use joint argument categories. Recursive object presence in arrays is unavailable. |
 | PHP-8.6-15 | http_build_query objects | Partial | The top-level data slot distinguishes an object cast. Nested-object evidence is unavailable. |
 | PHP-8.6-16 | is_double alias | Partial | `is_double` and `is_float` appear independently when used. Explicit canonical-target metadata is unavailable. |

@@ -369,8 +369,9 @@ The public transport and logging review remains open.
 ## Proposal audit
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
-observations and remaining limits. It records 41 verified subsets,
-61 partial observations and five unavailable observations for this build.
+observations and remaining limits. It records 42 verified subsets,
+61 partial observations and four unavailable observations across the tested
+macOS builds.
 The public probes exercised 142 call targets, 27 symbol reads and 24 named
 argument shapes.
 
@@ -394,6 +395,10 @@ argument shapes.
   Three PHPTs skipped because they need optional DOM or POSIX support.
   Census export and build rules also worked on that build. Its extension
   set excluded zlib and the optional sockets extension.
+- The same minimal configuration with Bzip2 enabled passed 24 PHPTs and
+  all 12 receiver tests. Three PHPTs skipped for their optional extension
+  requirements. Both Bzip2 selectors were present in the generated rules,
+  and the PHPT verified their joint option types through both stream APIs.
 - A scratch Composer install with plugins and scripts disabled produced
   the expected public archive. Census reported `verified_public`. Appending
   one byte to a package file changed the result to `locally_measured` and

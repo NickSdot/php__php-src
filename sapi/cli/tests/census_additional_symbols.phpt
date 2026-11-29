@@ -44,6 +44,9 @@ fopen('ftp://PrivateNamespaceFallbackCanary.invalid/', 'r');
 \stream_filter_append($stream, 'convert.base64-encode', params: []);
 \stream_filter_append($stream, 'convert.PrivateFilterCanary', params: new \stdClass());
 \stream_filter_append($stream, 'bzip2.compress', params: new \stdClass());
+\stream_filter_append($stream, 'bzip2.decompress', params: $unknown);
+\stream_filter_prepend($stream, 'bzip2.compress', params: []);
+\stream_filter_prepend($stream, 'bzip2.decompress', params: new \stdClass());
 \stream_filter_prepend($stream, 'zlib.INFLATE', params: (object) []);
 \stream_filter_prepend($stream, 'ZLIB.inflate', params: (object) []);
 \strlen('dechunk');
@@ -109,7 +112,8 @@ if ($hasZlib) {
     $expectedFilters['zlib.inflate'] = ['applied' => '1'];
 }
 if ($hasBzip2) {
-    $expectedFilters['bzip2.compress'] = ['applied' => '1'];
+    $expectedFilters['bzip2.compress'] = ['applied' => '2-5'];
+    $expectedFilters['bzip2.decompress'] = ['applied' => '2-5'];
 }
 ksort($expectedFilters);
 check($symbols['stream_filters'] === $expectedFilters
@@ -140,18 +144,24 @@ foreach ($report['application']['functions'] as $function => $facts) {
     }
     foreach ($facts['calls'] as $call) {
         $selector = $call['arguments'][1]['public_selector'] ?? null;
-        if (in_array($selector, ['bzip2.compress', 'zlib.inflate'], true)) {
-            $optionalFilters[$selector] = [$function, $call['arguments'][3]['types'][0]];
+        if (in_array($selector, ['bzip2.compress', 'bzip2.decompress', 'zlib.inflate'], true)) {
+            $optionalFilters[] = [$selector, $function, $call['arguments'][3]['types'][0]];
         }
     }
 }
 $expectedOptional = [];
 if ($hasBzip2) {
-    $expectedOptional['bzip2.compress'] = ['stream_filter_append', 'object'];
+    $expectedOptional = [
+        ['bzip2.compress', 'stream_filter_append', 'object'],
+        ['bzip2.compress', 'stream_filter_prepend', 'array'],
+        ['bzip2.decompress', 'stream_filter_append', 'unknown'],
+        ['bzip2.decompress', 'stream_filter_prepend', 'object'],
+    ];
 }
 if ($hasZlib) {
-    $expectedOptional['zlib.inflate'] = ['stream_filter_prepend', 'object'];
+    $expectedOptional[] = ['zlib.inflate', 'stream_filter_prepend', 'object'];
 }
+sort($optionalFilters);
 check($optionalFilters === $expectedOptional, 'Optional compression filters follow the compiled factory registry');
 
 foreach ($symbols as $family => $used) {

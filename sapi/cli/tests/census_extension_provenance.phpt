@@ -38,7 +38,7 @@ PrivateAliasCanary([]);
 function extension_loaded($name) {}
 extension_loaded('snmp');
 PHP);
-file_put_contents($root . '/vendor/constant.php', '<?php FILTER_VALIDATE_INT;');
+file_put_contents($root . '/vendor/constant.php', '<?php PREG_OFFSET_CAPTURE;');
 file_put_contents($root . '/broken.php', '<?php \extension_loaded("session"); function (');
 
 function scan_extensions(string $root): array {
@@ -84,7 +84,7 @@ string(0) ""
 bool(true)
 ["Zend OPcache","curl"]
 ["Zend OPcache","ldap","mbstring","pgsql","zip"]
-["bz2","date","filter","json"]
+["bz2","date","json","pcre"]
 null
 string(3) "2-5"
 string(1) "1"
