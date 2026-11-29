@@ -69,13 +69,39 @@ Array-offset tuples record source access context and bounded container and
 key types, including confirmed `array_key_exists` calls. Unproven types and
 omitted append indices are unknown. No PHPDoc facts are reported yet.
 
+## Composer dependency collection
+
+Census reads `composer.json`, `composer.lock`, and the selected vendor
+directory's `composer/installed.json` as bounded JSON. It reports declared
+autoload strategies and uses vendor and installed-package roots to separate
+application facts from dependency facts. Custom relative installation paths
+must resolve beneath the selected project without following symlinks.
+Hard-linked source is counted once, with application paths taking precedence.
+Package names outside the public allowlist contribute only to a bucket.
+
+The public release catalogue currently contains `psr/log` 3.0.2, pinned to
+`f16e1d5863e37f8d8c2a01719f5b34baa2b714d3`. The rule fingerprints the
+regular files in the canonical archive in bytewise path order. Every file
+contributes its path length, path, content length and contents. Lengths are
+unsigned 64-bit big-endian values. Verification uses the opened package
+directory, with bounds on entry count, depth and total bytes. An exact match
+substitutes the public release for that package's standalone facts. A
+matched name with modified bytes is measured locally. A lock entry alone
+does not establish installation. [Public release](https://github.com/php-fig/log/tree/3.0.2)
+
 ## Verification
 
-- Build and serial PHPT tests on macOS arm64. All 57 selected tests passed,
+- The latest CLI run passed all 13 selected PHPTs on macOS arm64, including
+  custom dependency roots, out-of-root paths, symlinks, hard-link
+  deduplication, and a non-execution sentinel. The preceding 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
   `exit` behavior, and tokenizer parsing. Serial regeneration followed a
   parallel Bison output rename failure. The build's unrelated `dl_test`
   module was omitted after a Darwin libtool link failure.
+- A scratch Composer install with plugins and scripts disabled produced
+  the expected public archive. Census reported `verified_public`. Appending
+  one byte to a package file changed the result to `locally_measured` and
+  increased the dependency file coverage from `2-5` to `6-20`.
 - The startup test verifies that plain CLI runs configured preload and
   prepend code, and Census leaves both sentinel files absent. The source
   tests cover malformed followed by valid input, unsupported and
@@ -102,8 +128,8 @@ omitted append indices are unknown. No PHPDoc facts are reported yet.
 Next are rules for optional extensions absent from the build, wider source
 and configuration coverage, native platform coverage, and the full
 Laravel.io comparison.
-The local proof uses POSIX APIs and has been tested on macOS. Composer
-artifact verification, durable per-target state, deduplication,
+The local proof uses POSIX APIs and has been tested on macOS. The wider
+public artifact catalogue, durable per-target state, deduplication,
 scheduling and submission remain later milestones. The collector covers
 the compiled grammar and its current bounded inference. A generated
 contract and the full 107-proposal coverage audit remain pending.

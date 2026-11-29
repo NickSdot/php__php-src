@@ -267,6 +267,23 @@ unsigned int php_cli_census_bucket_index(size_t count);
 extern const char *const php_cli_census_bucket_labels[CENSUS_BUCKET_COUNT];
 const char *php_cli_census_bucket(size_t count);
 void php_cli_census_environment(zval *environment, const zend_string *configuration);
+
+typedef struct {
+	HashTable roots;
+	HashTable ancestors;
+	HashTable releases;
+	zval autoload;
+	size_t unknown_packages;
+	bool available;
+} census_composer;
+
+void php_cli_census_composer_init(census_composer *composer, int root);
+void php_cli_census_composer_destroy(census_composer *composer);
+void php_cli_census_composer_report(zval *report, const census_composer *composer);
+void php_cli_census_composer_rules(zval *rules);
+bool php_cli_census_composer_verify(census_composer *composer, zend_string *path, int directory);
+int php_cli_census_open_directory(int root, const char *path);
+zend_string *php_cli_census_read_file(int directory, const char *filename, size_t limit);
 int php_cli_census_run(const char *path);
 
 #endif

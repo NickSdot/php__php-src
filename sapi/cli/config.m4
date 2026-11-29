@@ -44,7 +44,8 @@ if test "$PHP_CLI" != "no"; then
   dnl the same objects into libphp for do_php_cli().
   PHP_ADD_SOURCES_X([sapi/cli],
     [php_cli.c php_http_parser.c php_cli_server.c ps_title.c php_cli_process_title.c php_cli_census.c
-     php_cli_census_scan.c php_cli_census_ini.c php_cli_census_api.c php_cli_census_syntax.c],
+     php_cli_census_scan.c php_cli_census_ini.c php_cli_census_api.c php_cli_census_syntax.c
+     php_cli_census_composer.c],
     [-DZEND_ENABLE_STATIC_TSRMLS_CACHE=1],
     [PHP_CLI_SHARED_OBJS])
   PHP_CLI_OBJS="$PHP_CLI_OBJS $PHP_CLI_SHARED_OBJS"

@@ -31,16 +31,21 @@ enum {
 };
 
 typedef struct {
-	zend_hrtime_t deadline;
-	HashTable seen_files;
-	size_t entries;
 	size_t discovered;
 	size_t parsed;
 	size_t failed;
 	size_t skipped;
-	bool limit_reached;
+	bool measured;
 	census_source_facts facts;
 } census_scan;
+
+typedef struct {
+	zend_hrtime_t deadline;
+	HashTable seen_files;
+	size_t entries;
+	bool limit_reached;
+	census_composer composer;
+} census_collection;
 
 static bool census_php_file(const char *name)
 {
@@ -89,14 +94,40 @@ static int census_open_regular(int directory, const char *name, struct stat *met
 	return file;
 }
 
-static zend_string *census_read_configuration(int directory)
+int php_cli_census_open_directory(int root, const char *path)
+{
+	const int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+	int directory = openat(root, ".", flags);
+	while (directory != -1 && *path) {
+		const char *separator = strchr(path, '/');
+		const size_t length = separator ? (size_t) (separator - path) : strlen(path);
+		char component[256];
+		if (length == 0 || length >= sizeof(component)
+				|| (length == 1 && path[0] == '.') || (length == 2 && memcmp(path, "..", 2) == 0)) {
+			close(directory);
+			return -1;
+		}
+		memcpy(component, path, length);
+		component[length] = '\0';
+		const int child = openat(directory, component, flags);
+		close(directory);
+		directory = child;
+		if (!separator) {
+			break;
+		}
+		path = separator + 1;
+	}
+	return directory;
+}
+
+zend_string *php_cli_census_read_file(int directory, const char *name, size_t limit)
 {
 	struct stat metadata;
-	if (fstatat(directory, "php.ini", &metadata, AT_SYMLINK_NOFOLLOW) == -1
+	if (fstatat(directory, name, &metadata, AT_SYMLINK_NOFOLLOW) == -1
 			|| !S_ISREG(metadata.st_mode)) {
 		return NULL;
 	}
-	int file = census_open_regular(directory, "php.ini", &metadata, CENSUS_MAX_INI_BYTES);
+	int file = census_open_regular(directory, name, &metadata, limit);
 	if (file == -1) {
 		return NULL;
 	}
@@ -105,7 +136,7 @@ static zend_string *census_read_configuration(int directory)
 	return source;
 }
 
-static void census_scan_file(census_scan *scan, int directory, const char *name)
+static void census_scan_file(census_collection *collection, census_scan *scan, int directory, const char *name)
 {
 	scan->discovered++;
 	struct stat metadata;
@@ -118,7 +149,7 @@ static void census_scan_file(census_scan *scan, int directory, const char *name)
 	char key[2 * sizeof(uintmax_t) * 3 + 2];
 	size_t key_length = snprintf(key, sizeof(key), "%" PRIuMAX ":%" PRIuMAX,
 		(uintmax_t) metadata.st_dev, (uintmax_t) metadata.st_ino);
-	if (zend_hash_str_exists(&scan->seen_files, key, key_length)) {
+	if (zend_hash_str_exists(&collection->seen_files, key, key_length)) {
 		close(file);
 		scan->skipped++;
 		return;
@@ -130,7 +161,7 @@ static void census_scan_file(census_scan *scan, int directory, const char *name)
 		scan->skipped++;
 		return;
 	}
-	zend_hash_str_add_empty_element(&scan->seen_files, key, key_length);
+	zend_hash_str_add_empty_element(&collection->seen_files, key, key_length);
 
 	census_source_status status = php_cli_census_scan_source(source, &scan->facts);
 	zend_string_release(source);
@@ -148,18 +179,27 @@ static void census_scan_file(census_scan *scan, int directory, const char *name)
 }
 
 /* Takes ownership of directory, including if fdopendir() fails. */
-static void census_scan_directory(census_scan *scan, int directory, unsigned int depth)
+static void census_scan_directory(census_collection *collection, census_scan *scan, int directory,
+		zend_string *path, unsigned int depth, bool dependency_pass, bool in_scope)
 {
+	if (in_scope) {
+		scan->measured = true;
+	}
+	if (dependency_pass && in_scope && php_cli_census_composer_verify(&collection->composer, path, directory)) {
+		close(directory);
+		return;
+	}
+
 	DIR *entries = fdopendir(directory);
 	if (!entries) {
 		close(directory);
 		scan->skipped++;
 		return;
 	}
-
-	while (!scan->limit_reached) {
+	const bool track_paths = zend_hash_num_elements(&collection->composer.roots) != 0;
+	while (!collection->limit_reached) {
 		errno = 0;
-		struct dirent *entry = readdir(entries);
+		const struct dirent *entry = readdir(entries);
 		if (!entry) {
 			scan->skipped += errno != 0;
 			break;
@@ -168,10 +208,24 @@ static void census_scan_directory(census_scan *scan, int directory, unsigned int
 		if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || census_excluded_directory(name)) {
 			continue;
 		}
-		if (++scan->entries > CENSUS_MAX_ENTRIES || zend_hrtime() >= scan->deadline) {
-			scan->limit_reached = true;
+		if (++collection->entries > CENSUS_MAX_ENTRIES || zend_hrtime() >= collection->deadline) {
+			collection->limit_reached = true;
 			scan->skipped++;
 			break;
+		}
+
+		zend_string *child_path = NULL;
+		bool root = false;
+		if (track_paths) {
+			child_path = path
+				? zend_string_concat3(ZSTR_VAL(path), ZSTR_LEN(path), "/", 1, name, strlen(name))
+				: zend_string_init(name, strlen(name), false);
+			root = zend_hash_exists(&collection->composer.roots, child_path);
+			if ((!dependency_pass && root) || (dependency_pass && !in_scope && !root
+					&& !zend_hash_exists(&collection->composer.ancestors, child_path))) {
+				zend_string_release(child_path);
+				continue;
+			}
 		}
 
 		struct stat metadata;
@@ -184,15 +238,34 @@ static void census_scan_directory(census_scan *scan, int directory, unsigned int
 			if (child == -1) {
 				scan->skipped++;
 			} else {
-				census_scan_directory(scan, child, depth + 1);
+				census_scan_directory(collection, scan, child, child_path, depth + 1,
+					dependency_pass, in_scope || root);
 			}
+		} else if (dependency_pass && !in_scope) {
+			/* An observed dependency path disappeared or changed kind. */
+			scan->skipped++;
 		} else if (S_ISREG(metadata.st_mode) && census_php_file(name)) {
-			census_scan_file(scan, directory, name);
+			census_scan_file(collection, scan, directory, name);
 		} else {
 			scan->skipped++;
 		}
+		if (child_path) {
+			zend_string_release(child_path);
+		}
 	}
 	closedir(entries);
+}
+
+static void census_scan_init(census_scan *scan)
+{
+	zend_hash_init(&scan->facts.call_shapes, 0, NULL, NULL, false);
+	zend_hash_init(&scan->facts.symbol_uses, 0, NULL, NULL, false);
+}
+
+static void census_scan_destroy(census_scan *scan)
+{
+	zend_hash_destroy(&scan->facts.symbol_uses);
+	zend_hash_destroy(&scan->facts.call_shapes);
 }
 
 const char *const php_cli_census_bucket_labels[CENSUS_BUCKET_COUNT] = {
@@ -600,24 +673,32 @@ static bool census_write_json(zval *document)
 }
 
 /* Takes ownership of environment. */
-static bool census_write_report(const census_scan *scan, zval *environment)
+static bool census_write_report(const census_scan *application_scan, const census_scan *dependency_scan,
+		zval *environment, const census_composer *composer)
 {
-	zval report, coverage, application, application_coverage, dependency_coverage;
+	zval report, coverage, application, dependencies, application_coverage, dependency_coverage, package_report;
 	array_init(&report);
 	array_init(&coverage);
 	array_init(&application);
-	census_report_group(&application_coverage, scan, &application);
-	census_report_group(&dependency_coverage, NULL, NULL);
+	census_report_group(&application_coverage, application_scan, &application);
+	if (dependency_scan->measured) {
+		array_init(&dependencies);
+		census_report_group(&dependency_coverage, dependency_scan, &dependencies);
+	} else {
+		ZVAL_NULL(&dependencies);
+		census_report_group(&dependency_coverage, NULL, NULL);
+	}
+	php_cli_census_composer_report(&package_report, composer);
 	add_assoc_zval(&coverage, "application", &application_coverage);
 	add_assoc_zval(&coverage, "other_dependencies", &dependency_coverage);
 	add_assoc_string(&report, "php_version", PHP_VERSION);
 	add_assoc_null(&report, "period");
 	add_assoc_null(&report, "dedup_id");
 	add_assoc_zval(&report, "environment", environment);
-	add_assoc_null(&report, "composer");
+	add_assoc_zval(&report, "composer", &package_report);
 	add_assoc_zval(&report, "coverage", &coverage);
 	add_assoc_zval(&report, "application", &application);
-	add_assoc_null(&report, "other_dependencies");
+	add_assoc_zval(&report, "other_dependencies", &dependencies);
 
 	return census_write_json(&report);
 }
@@ -627,6 +708,7 @@ static int census_collect(const char *path)
 	if (strcmp(path, "--build-rules") == 0) {
 		zval rules;
 		php_cli_census_api_rules(&rules);
+		php_cli_census_composer_rules(&rules);
 		if (!census_write_json(&rules)) {
 			fputs("Census could not write the build rules.\n", stderr);
 			return 1;
@@ -641,24 +723,45 @@ static int census_collect(const char *path)
 	}
 
 	zval environment;
-	zend_string *configuration = census_read_configuration(directory);
+	zend_string *configuration = php_cli_census_read_file(directory, "php.ini", CENSUS_MAX_INI_BYTES);
 	php_cli_census_environment(&environment, configuration);
 	if (configuration) {
 		zend_string_release(configuration);
 	}
 
-	census_scan scan = { .deadline = zend_hrtime() + CENSUS_MAX_SECONDS * (zend_hrtime_t) ZEND_NANO_IN_SEC };
-	zend_hash_init(&scan.seen_files, 0, NULL, NULL, false);
-	zend_hash_init(&scan.facts.call_shapes, 0, NULL, NULL, false);
-	zend_hash_init(&scan.facts.symbol_uses, 0, NULL, NULL, false);
-	census_scan_directory(&scan, directory, 0);
-	zend_hash_destroy(&scan.seen_files);
-	zend_hash_sort(&scan.facts.call_shapes, census_compare_calls, false);
-	zend_hash_sort(&scan.facts.symbol_uses, census_compare_calls, false);
+	census_collection collection = {
+		.deadline = zend_hrtime() + CENSUS_MAX_SECONDS * (zend_hrtime_t) ZEND_NANO_IN_SEC,
+	};
+	php_cli_census_composer_init(&collection.composer, directory);
+	zend_hash_init(&collection.seen_files, 0, NULL, NULL, false);
 
-	bool written = census_write_report(&scan, &environment);
-	zend_hash_destroy(&scan.facts.symbol_uses);
-	zend_hash_destroy(&scan.facts.call_shapes);
+	census_scan application = {0}, dependencies = {0};
+	census_scan_init(&application);
+	census_scan_init(&dependencies);
+	const int application_root = php_cli_census_open_directory(directory, "");
+	if (application_root == -1) {
+		application.skipped++;
+	} else {
+		census_scan_directory(&collection, &application, application_root, NULL, 0, false, true);
+	}
+
+	if (zend_hash_num_elements(&collection.composer.roots) && !collection.limit_reached) {
+		const int dependency_root = php_cli_census_open_directory(directory, "");
+		if (dependency_root != -1) {
+			census_scan_directory(&collection, &dependencies, dependency_root, NULL, 0, true, false);
+		}
+	}
+	close(directory);
+	zend_hash_destroy(&collection.seen_files);
+	zend_hash_sort(&application.facts.call_shapes, census_compare_calls, false);
+	zend_hash_sort(&application.facts.symbol_uses, census_compare_calls, false);
+	zend_hash_sort(&dependencies.facts.call_shapes, census_compare_calls, false);
+	zend_hash_sort(&dependencies.facts.symbol_uses, census_compare_calls, false);
+
+	bool written = census_write_report(&application, &dependencies, &environment, &collection.composer);
+	census_scan_destroy(&dependencies);
+	census_scan_destroy(&application);
+	php_cli_census_composer_destroy(&collection.composer);
 	if (!written) {
 		fputs("Census could not write a report.\n", stderr);
 		return 1;
