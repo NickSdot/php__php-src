@@ -419,27 +419,39 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		const char *name = ZSTR_VAL(key);
 		const size_t name_length = strlen(name);
 		const char *separator = strstr(name, "::");
-		const zend_class_entry *receiver = NULL;
-		const zend_internal_function *signature;
-		if (separator) {
-			receiver = php_cli_census_class(name, separator - name);
-			ZEND_ASSERT(receiver);
-			const char *method = separator + 2;
-			signature = php_cli_census_method(receiver, method, name_length - (method - name));
-		} else {
-			signature = php_cli_census_signature(name, name_length);
-		}
-		ZEND_ASSERT(signature);
-		zval *entry = census_call_entry(receiver ? methods : functions, name, name_length);
+		zval *entry = census_call_entry(separator ? methods : functions, name, name_length);
 		const unsigned int result_use = (uint8_t) ZSTR_VAL(key)[name_length + 1];
-		if (result_use == CENSUS_RESULT_FIRST_CLASS_CALLABLE) {
+		if (result_use == CENSUS_RESULT_FIRST_CLASS_CALLABLE || result_use == CENSUS_RESULT_STRING_CALLABLE) {
 			zval *uses = zend_hash_str_find(Z_ARRVAL_P(entry), ZEND_STRL("other_uses"));
-			add_property_string(uses, "first_class_callable", php_cli_census_bucket(Z_LVAL_P(count)));
+			const char *use = result_use == CENSUS_RESULT_FIRST_CLASS_CALLABLE ? "first_class_callable" : "string_callable";
+			add_property_string(uses, use, php_cli_census_bucket(Z_LVAL_P(count)));
 			continue;
 		}
 
 		const uint8_t guard = (uint8_t) ZSTR_VAL(key)[name_length + 2];
-		const bool has_callback = ZSTR_VAL(key)[name_length + 3] != 0;
+		const uint8_t flags = (uint8_t) ZSTR_VAL(key)[name_length + 3];
+		const bool catalogued = (flags & CENSUS_CALL_CATALOGUE) != 0;
+		const bool has_callback = (flags & CENSUS_CALL_CALLBACK) != 0;
+		census_call_parameters parameters;
+		if (catalogued) {
+			const char *method = separator + 2;
+			const census_catalogue_method *rule = php_cli_census_catalogue_method(name, separator - name,
+				method, name_length - (method - name));
+			ZEND_ASSERT(rule);
+			parameters = php_cli_census_catalogue_parameters(rule);
+		} else {
+			const zend_internal_function *signature;
+			if (separator) {
+				const zend_class_entry *receiver = php_cli_census_class(name, separator - name);
+				const char *method = separator + 2;
+				ZEND_ASSERT(receiver);
+				signature = php_cli_census_method(receiver, method, name_length - (method - name));
+			} else {
+				signature = php_cli_census_signature(name, name_length);
+			}
+			ZEND_ASSERT(signature);
+			parameters = php_cli_census_runtime_parameters(signature);
+		}
 		const size_t effect_offset = name_length + 1 + CENSUS_CALL_HEADER_BYTES;
 		const size_t argument_offset = effect_offset + (has_callback ? sizeof(census_callback_effect) : 0);
 		const char *argument_bytes = ZSTR_VAL(key) + argument_offset;
@@ -449,10 +461,12 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		for (size_t i = 0; i < argument_count; i++) {
 			census_call_argument fact;
 			memcpy(&fact, argument_bytes + i * sizeof(fact), sizeof(fact));
-			const bool variadic = i >= signature->num_args;
-			const size_t position = variadic ? signature->num_args : i;
+			const bool variadic = i >= parameters.count;
+			const size_t position = variadic ? parameters.count : i;
+			const char *parameter = parameters.runtime ? ZSTR_VAL(parameters.runtime[position].name)
+				: parameters.catalogue[position].name;
 			zval argument;
-			census_report_argument(&argument, fact, ZSTR_VAL(signature->arg_info[position].name));
+			census_report_argument(&argument, fact, parameter);
 			if (variadic) {
 				add_assoc_long(&argument, "variadic_index", i - position);
 			}
@@ -460,14 +474,14 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		}
 		array_init(&row);
 		add_assoc_string(&row, "count", php_cli_census_bucket(Z_LVAL_P(count)));
-		add_assoc_string(&row, "resolution", "confirmed");
+		add_assoc_string(&row, "resolution", catalogued ? "possible" : "confirmed");
 		add_assoc_zval(&row, "arguments", &arguments);
 		add_assoc_string(&row, "result_use", census_result_uses[result_use]);
 		if (guard != CENSUS_GUARD_NONE) {
 			add_assoc_string(&row, "guard", census_guard_names[guard]);
 		}
-		if (receiver) {
-			add_assoc_str(&row, "receiver", zend_string_copy(receiver->name));
+		if (separator) {
+			add_assoc_stringl(&row, "receiver", name, separator - name);
 		}
 		if (has_callback) {
 			census_callback_effect effect;

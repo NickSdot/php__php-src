@@ -35,6 +35,17 @@ rules include default expressions, arity and variadic metadata, so a
 validator can reject unknown symbols and parameters without a duplicate
 name list.
 
+The source catalogue supplements the registry for removed DOM and
+driver-specific PDO members. It covers `DOMImplementation::getFeature`,
+42 legacy PDO constant pairs, and the PostgreSQL and SQLite driver methods
+with their replacement spellings. Catalogue-only method calls use the
+`possible` resolution category. The call row preserves the directly
+constructed receiver and mapped arguments. First-class callables and
+two-element method references supplied to known callable APIs have separate
+counts. Known incompatible PDO DSN prefixes exclude a driver method, and
+unknown connections remain unresolved. DSNs and source identifiers stay in
+memory. The catalogue uses SQLite's registered `ATTR_OPEN_FLAGS` spelling.
+
 Method facts cover public constructors, public static calls on a resolved
 class, and calls on a directly constructed receiver. The key and receiver
 use the registered receiver class, including when the public method is
@@ -369,21 +380,21 @@ The public transport and logging review remains open.
 ## Proposal audit
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
-observations and remaining limits. It records 42 verified subsets,
-61 partial observations and four unavailable observations across the tested
+observations and remaining limits. It records 44 verified subsets,
+61 partial observations and two unavailable observations across the tested
 macOS builds.
-The public probes exercised 142 call targets, 27 symbol reads and 24 named
+The public probes exercised 143 call targets, 27 symbol reads and 24 named
 argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 27 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 28 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
   constant declaration pairs, declaration and property facts, consent
   changes, release switching, snapshot rotation, PSR-4 path and case checks, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 27 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 28 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
@@ -395,10 +406,12 @@ argument shapes.
   Three PHPTs skipped because they need optional DOM or POSIX support.
   Census export and build rules also worked on that build. Its extension
   set excluded zlib and the optional sockets extension.
-- The same minimal configuration with Bzip2 enabled passed 24 PHPTs and
+- The same minimal configuration with Bzip2 enabled passed 25 PHPTs and
   all 12 receiver tests. Three PHPTs skipped for their optional extension
   requirements. Both Bzip2 selectors were present in the generated rules,
   and the PHPT verified their joint option types through both stream APIs.
+  The catalogue fixture exercised every approved PDO pair and DOM method
+  form in that same build, which has neither DOM nor PDO registered.
 - A scratch Composer install with plugins and scripts disabled produced
   the expected public archive. Census reported `verified_public`. Appending
   one byte to a package file changed the result to `locally_measured` and

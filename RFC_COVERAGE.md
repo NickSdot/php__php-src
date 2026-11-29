@@ -30,6 +30,7 @@ absent from the build.
 | [Build environment](sapi/cli/tests/census_build_environment.phpt) | Public registered modules, built-in PDO drivers, ODBC manager and LDAP provider evidence |
 | [Output callbacks](sapi/cli/tests/census_output_callbacks.phpt) | Inline and named callback binding, aggregate return types, fallthrough, direct writes, one-hop output and unresolved effects |
 | [Serialized payloads](sapi/cli/tests/census_serialized_payloads.phpt) | Same-call literal grammar, nested uppercase-S tokens, opaque data, malformed input and parser limits |
+| [Source catalogue](sapi/cli/tests/census_method_catalogue.phpt) | Removed DOM method calls and callable references, legacy PDO constants and driver methods, replacement spellings and optional build coverage |
 
 Run the public probes with a built CLI.
 
@@ -42,7 +43,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | ID | Proposal | Status | Tested observation and remaining limit |
 | --- | --- | --- | --- |
 | PHP-8.4-01 | DOM properties | Partial | Direct reads of `DOMDocument::$actualEncoding` and `::$config` on a constructed receiver. DOMEntity acquisition, variable receivers and their access contexts remain unresolved. |
-| PHP-8.4-02 | DOM getFeature | Unavailable | `DOMImplementation::getFeature` is absent from the build registry. Historical member recognition needs a source catalogue. |
+| PHP-8.4-02 | DOM getFeature | Verified | The archived signature supports direct construction, named and positional arguments, first-class callables and literal method references. Catalogue-only calls preserve possible resolution. Variable receivers remain unresolved. |
 | PHP-8.4-03 | DOM_PHP_ERR | Partial | Direct `DOM_PHP_ERR` read and `constant` call facts. A string argument is uncoupled from the named constant. |
 | PHP-8.4-04 | Serialized uppercase S | Verified | The confirmed call retains uppercase-S presence or absence for recognized whole literal inputs. Quoted ordinary data and opaque bodies do not contribute tokens. Dynamic, malformed and capped literals remain unclassified. |
 | PHP-8.4-05 | Session ID options | Partial | The raw INI snapshot retains both configured declarations and valid integer domains. Out-of-range values, target defaults and effective session configuration remain unknown. |
@@ -105,7 +106,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-31 | ODBC version assumptions | Partial | The compiled headers supply the ODBC API category (3.8 on the tested build) alongside the provider. Runtime library version stays unknown. |
 | PHP-8.5-32 | PDO uri DSNs | Partial | Direct PDO construction and connection slots. DSN scheme classification and its relation to literalness are unavailable. |
 | PHP-8.5-33 | PDO warning mode | Partial | Direct `PDO::ERRMODE_WARNING` and `PDO::ATTR_ERRMODE` reads and PDO call slots. The error-mode selector is uncoupled from each call. |
-| PHP-8.5-34 | PDO driver members | Unavailable | The requested legacy member inventory and driver/subclass relation lack tested coverage. |
+| PHP-8.5-34 | PDO driver members | Verified | Source rules link every legacy constant and driver method to its driver and replacement spelling. The collector retains exact spellings, rejects known incompatible literal DSNs and preserves uncertainty for unobserved runtime connections. The fixture also passes without PDO linked into the CLI. |
 | PHP-8.5-35 | PDO transaction constants | Verified | Separate direct reads for all five legacy PDO constants and their five Pdo-Pgsql counterparts. Dynamic names remain unknown. |
 | PHP-8.5-36 | finfo cleanup | Verified | Confirmed direct and first-class callable uses of `finfo_close`. |
 | PHP-8.5-37 | XML cleanup | Verified | Confirmed direct and first-class callable uses of `xml_parser_free`. |

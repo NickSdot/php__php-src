@@ -95,6 +95,12 @@ enum {
 	CENSUS_RESULT_ASSIGNED,
 	CENSUS_RESULT_RETURNED,
 	CENSUS_RESULT_FIRST_CLASS_CALLABLE,
+	CENSUS_RESULT_STRING_CALLABLE,
+};
+
+enum {
+	CENSUS_CALL_CALLBACK = 1 << 0,
+	CENSUS_CALL_CATALOGUE = 1 << 1,
 };
 
 enum {
@@ -484,6 +490,51 @@ census_serialized_status php_cli_census_serialized_payload(const zend_string *in
 const zend_internal_function *php_cli_census_signature(const char *name, size_t length);
 const zend_class_entry *php_cli_census_class(const char *name, size_t length);
 const zend_internal_function *php_cli_census_method(const zend_class_entry *ce, const char *name, size_t length);
+typedef struct {
+	const char *name;
+	const char *default_expression;
+} census_catalogue_parameter;
+
+typedef struct {
+	const char *name;
+	const char *driver;
+	const char *replacement;
+	const census_catalogue_parameter *parameters;
+	uint8_t count;
+	uint8_t required;
+} census_catalogue_method;
+
+typedef struct {
+	const zend_arg_info *runtime;
+	const census_catalogue_parameter *catalogue;
+	uint32_t count;
+	uint32_t required;
+	bool variadic;
+} census_call_parameters;
+
+static zend_always_inline census_call_parameters php_cli_census_runtime_parameters(const zend_internal_function *fn)
+{
+	return (census_call_parameters) {
+		.runtime = fn->arg_info,
+		.count = fn->num_args,
+		.required = fn->required_num_args,
+		.variadic = (fn->fn_flags & ZEND_ACC_VARIADIC) != 0,
+	};
+}
+
+static zend_always_inline census_call_parameters php_cli_census_catalogue_parameters(const census_catalogue_method *method)
+{
+	return (census_call_parameters) {
+		.catalogue = method->parameters,
+		.count = method->count,
+		.required = method->required,
+	};
+}
+
+const census_catalogue_method *php_cli_census_catalogue_method(const char *receiver, size_t receiver_length,
+	const char *method, size_t method_length);
+const char *php_cli_census_catalogue_constant(const zend_string *receiver, const zend_string *member);
+void php_cli_census_catalogue_rules(zval *methods, zval *class_constants, zval *method_catalogue, zval *constant_catalogue);
 bool php_cli_census_class_constant(const zend_class_entry *ce, zend_string *name);
 const zend_property_info *php_cli_census_property(const zend_class_entry *ce, zend_string *name);
 zend_string *php_cli_census_property_name(const zend_class_entry *ce, const zend_string *name);

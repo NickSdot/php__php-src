@@ -41,6 +41,8 @@ class ReceiverTest(unittest.TestCase):
                 if (function_exists('strlen')) { strlen('x'); }
                 ob_start(static fn () => 'PrivateOutputCanary');
                 unserialize('S:1:"x";');
+                (new \DOMImplementation)->getFeature('xml', '1.0');
+                \PDO::FB_ATTR_DATE_FORMAT;
                 const PrivateConstantCanary = 1;
                 define('PrivateConstantCanary', 2);
             """)
@@ -245,6 +247,8 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report["application"]["functions"]["strlen"]["calls"][0].update({"relations": []}),
             lambda report: report["application"]["functions"]["unserialize"]["calls"][0]["arguments"][0]["traits"].append("private_canary"),
             lambda report: report["application"]["functions"]["strlen"]["calls"][0]["arguments"][0]["traits"].append("serialized_uppercase_s"),
+            lambda report: report["application"]["methods"]["DOMImplementation::getFeature"]["calls"][0].update({"resolution": "confirmed"}),
+            lambda report: report["application"]["symbols"]["class_constants"].update({"PDO::PRIVATE_CANARY": {"read": "1"}}),
             lambda report: report["application"]["constant_redeclarations"][0].update({
                 "declarations": ["class_constant", "define_call"],
             }),

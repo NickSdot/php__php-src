@@ -422,6 +422,7 @@ static void census_api_parameters(zval *parameters, const zend_internal_function
 void php_cli_census_api_rules(zval *report)
 {
 	zval functions, methods, symbols, families[CENSUS_SYMBOL_FAMILY_COUNT];
+	zval method_catalogue, constant_catalogue;
 	array_init(&functions);
 	array_init(&methods);
 	array_init(&symbols);
@@ -529,6 +530,7 @@ void php_cli_census_api_rules(zval *report)
 			add_assoc_zval(&function_selectors, name, &parameters);
 		}
 	}
+	php_cli_census_catalogue_rules(&methods, &families[CENSUS_SYMBOL_CLASS_CONSTANT], &method_catalogue, &constant_catalogue);
 	for (size_t i = 0; i < CENSUS_SYMBOL_FAMILY_COUNT; i++) {
 		HashTable *family = Z_ARRVAL(families[i]);
 		zend_hash_sort(family, census_compare_function_names, false);
@@ -549,6 +551,8 @@ void php_cli_census_api_rules(zval *report)
 	add_assoc_zval(report, "functions", &functions);
 	add_assoc_zval(report, "methods", &methods);
 	add_assoc_zval(report, "symbols", &symbols);
+	add_assoc_zval(report, "method_catalogue", &method_catalogue);
+	add_assoc_zval(report, "constant_catalogue", &constant_catalogue);
 	add_assoc_zval(report, "public_selectors", &selectors);
 	add_assoc_zval(report, "function_selectors", &function_selectors);
 	zval syntax;

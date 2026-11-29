@@ -243,7 +243,9 @@ class ReportContract:
         shapes = 0
         for name, raw_entry in rows.items():
             entry = fields(raw_entry, ("calls", "other_uses"))
-            uses = fields(entry["other_uses"], (), ("first_class_callable",))
+            catalogue = self.rules["method_catalogue"].get(name) if family == "methods" else None
+            use_kinds = ("first_class_callable", "string_callable") if catalogue else ("first_class_callable",)
+            uses = fields(entry["other_uses"], (), use_kinds)
             for count in uses.values():
                 self.count(count, positive=True)
             calls = sequence(entry["calls"], self.limits["call_shapes"])
@@ -261,9 +263,11 @@ class ReportContract:
                 optional = ("guard", "relations") if family == "functions" and name == "ob_start" else ("guard",)
                 call = fields(raw_call, keys, optional)
                 self.count(call["count"], positive=True)
-                require(call["resolution"] == "confirmed")
+                catalogued_only = catalogue and not catalogue["registered"]
+                require(call["resolution"] == ("possible" if catalogued_only else "confirmed"))
                 choice(call["result_use"], self.vocabulary["result_uses"])
                 if "guard" in call:
+                    require(not catalogued_only)
                     choice(call["guard"], guards)
                 if family == "methods":
                     require(call["receiver"] == name.split("::", 1)[0])
