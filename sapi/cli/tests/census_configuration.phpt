@@ -54,6 +54,33 @@ file_put_contents($root . '/php.ini', "register_argc_argv=on\n");
 $environment = scanConfiguration($root);
 var_dump($environment['ini']['register_argc_argv']['value']);
 
+file_put_contents($root . '/php.ini', <<<'INI'
+disable_classes = "datetime,PrivateClassCanary,DateTime,ReflectionClass"
+disable_functions = "strlen,strlen,STRLEN,PrivateFunctionCanary trim"
+error_reporting = E_ALL & ~E_DEPRECATED
+intl.error_level = E_WARNING
+opcache.enable = on
+opcache.enable_cli = off
+opcache.jit = tracing
+session.save_path = "1;0600;/private/SessionPathCanary"
+session.sid_length = 256
+session.sid_bits_per_character = 6
+INI);
+$environment = scanConfiguration($root);
+echo json_encode(array_column($environment['ini'], 'value')), "\n";
+
+file_put_contents($root . '/php.ini', <<<'INI'
+disable_classes = "${PRIVATE_CLASS_CANARY}"
+disable_functions = ""
+error_reporting = E_ERROR | E_PARSE
+intl.error_level = 53
+opcache.jit = "PrivateJitCanary"
+session.sid_length = 257
+session.sid_bits_per_character = 3
+INI);
+$environment = scanConfiguration($root);
+echo json_encode(array_column($environment['ini'], 'value')), "\n";
+
 file_put_contents($root . '/php.ini', "memory_limit=128M\n[PrivateParseCanary\n");
 $environment = scanConfiguration($root);
 var_dump($environment['ini'], $environment['unrecognized_ini_count']);
@@ -88,6 +115,14 @@ int(0)
 string(0) ""
 bool(true)
 bool(true)
+int(0)
+string(0) ""
+bool(true)
+[{"known":["DateTime","ReflectionClass"],"other_count":"1"},{"known":["strlen","trim"],"other_count":"2-5"},["E_ALL","E_DEPRECATED"],2,true,false,"tracing","configured",6,256]
+int(0)
+string(0) ""
+bool(true)
+[null,{"known":[],"other_count":"0"},null,null,"other",null,null]
 int(0)
 string(0) ""
 bool(true)

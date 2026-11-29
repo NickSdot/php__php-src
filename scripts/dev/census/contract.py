@@ -114,6 +114,11 @@ class ReportContract:
         self.unavailable = self.vocabulary["unavailable_families"]
         self.buckets = frozenset(self.vocabulary["buckets"])
         self.releases = {(rule["name"], rule["version"]) for rule in build_rules["composer_releases"]}
+        self.ini_symbols = {
+            "functions": frozenset(build_rules["functions"]),
+            "class_like": frozenset(name for family in ("classes", "interfaces", "traits", "enums")
+                                    for name in build_rules["symbols"][family]),
+        }
 
     def validate(self, payload, encoding, period, dedup_id):
         report = fields(read_report(payload, encoding, self.limits["report_bytes"]), self.TOP_LEVEL)
@@ -151,7 +156,16 @@ class ReportContract:
             require(observation["explicit"] is True and observation["differs_from_default"] is None
                     and observation["source"] == "configuration")
             value = observation["value"]
-            require(any(type(value) is type(candidate) and value == candidate for candidate in domains[name]))
+            domain = domains[name]
+            if type(domain) is dict:
+                if value is not None:
+                    selected = fields(value, ("known", "other_count"))
+                    names = self.ini_symbols[domain["symbols"]]
+                    known = [choice(item, names) for item in sequence(selected["known"], domain["max_known"])]
+                    require(known == sorted(set(known)))
+                    self.count(selected["other_count"])
+            else:
+                require(any(type(value) is type(candidate) and value == candidate for candidate in domain))
 
     def composer(self, value):
         if value is None:

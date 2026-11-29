@@ -71,8 +71,13 @@ null. The handoff's complete-report schema requires values for those fields.
 
 The environment reports the scanner's OS, architecture, SAPI and build
 flags. Census reads a regular `php.ini` at the selected root in raw mode.
-Nine directives have explicit encoders. Path and destination directives
-retain only categories, and substitutions and defaults remain unknown.
+Nineteen directives have explicit encoders. Path and destination directives
+retain only categories. Session ID options keep integers within their
+supported ranges. Selected error masks and OPcache modes use finite
+categories. Disable lists retain sorted public symbols from the scanner's
+registry and a bucket for other entries. The receiver checks each symbol
+against the corresponding build catalogue. Substitutions and comparisons
+with the target's defaults remain unknown.
 Path- and host-scoped sections are excluded from this snapshot. Missing,
 unreadable or malformed configuration yields unavailable INI data.
 
@@ -328,8 +333,8 @@ The public transport and logging review remains open.
 ## Proposal audit
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
-observations and remaining limits. It records 39 verified source subsets,
-54 partial observations and 14 unavailable observations for this build.
+observations and remaining limits. It records 40 verified subsets,
+56 partial observations and 11 unavailable observations for this build.
 The public probes exercised 142 call targets, 27 symbol reads and 24 named
 argument shapes.
 

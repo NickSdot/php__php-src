@@ -42,7 +42,11 @@ class ReceiverTest(unittest.TestCase):
                 const PrivateConstantCanary = 1;
                 define('PrivateConstantCanary', 2);
             """)
-            (fixture / "php.ini").write_text("max_execution_time=60\ndisplay_errors=stderr\nerror_log=/private/path\n")
+            (fixture / "php.ini").write_text(
+                "max_execution_time=60\ndisplay_errors=stderr\nerror_log=/private/path\n"
+                "disable_functions=strlen,private_canary\ndisable_classes=DateTime,PrivateCanary\n"
+                "session.sid_length=64\nerror_reporting=E_ALL & ~E_DEPRECATED\n"
+            )
             (fixture / "composer.json").write_text('{"autoload":{"psr-4":{"Private\\\\":"src/"}}}')
             vendor = fixture / "vendor"
             vendor.mkdir()
@@ -222,6 +226,10 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report.update({"dedup_id": "0" * 64}),
             lambda report: report["environment"]["ini"]["max_execution_time"].update({"value": 47}),
             lambda report: report["environment"]["ini"]["max_execution_time"].update({"value": False}),
+            lambda report: report["environment"]["ini"]["disable_functions"]["value"]["known"].append("private_canary"),
+            lambda report: report["environment"]["ini"]["disable_classes"]["value"]["known"].append("strlen"),
+            lambda report: report["environment"]["ini"]["session.sid_length"].update({"value": 257}),
+            lambda report: report["environment"]["ini"]["error_reporting"].update({"value": ["E_WARNING", "private_canary"]}),
             lambda report: report["application"]["keyword_matches"].update({"private": {"class_declaration": "1"}}),
             lambda report: report["application"]["increments"][0].update({"operand_types": ["object"]}),
             lambda report: report["application"]["functions"]["strlen"]["calls"][0].update({"guard": "extension_loaded"}),

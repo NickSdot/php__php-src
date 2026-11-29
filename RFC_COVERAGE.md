@@ -42,7 +42,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.4-02 | DOM getFeature | Unavailable | `DOMImplementation::getFeature` is absent from the build registry. Historical member recognition needs a source catalogue. |
 | PHP-8.4-03 | DOM_PHP_ERR | Partial | Direct `DOM_PHP_ERR` read and `constant` call facts. A string argument is uncoupled from the named constant. |
 | PHP-8.4-04 | Serialized uppercase S | Unavailable | `unserialize` call shapes have string length categories. The literal payload grammar and uppercase-S marker are unavailable. |
-| PHP-8.4-05 | Session ID options | Unavailable | The INI allowlist has no `session.sid_length` or `session.sid_bits_per_character` encoder. Effective session configuration is unavailable. |
+| PHP-8.4-05 | Session ID options | Partial | The raw INI snapshot retains both configured declarations and valid integer domains. Out-of-range values, target defaults and effective session configuration remain unknown. |
 | PHP-8.4-06 | SplFixedArray wakeup | Partial | Direct calls of registered hooks on a constructed `SplFixedArray`. Declaration shapes link direct built-in ancestry to locally declared magic methods. Inherited hooks and transitive overrides remain unresolved. |
 | PHP-8.4-07 | XML callbacks | Partial | The XML registration functions and null or literal argument shapes. Callback resolution and association with an `xml_set_object` registration are unavailable. |
 | PHP-8.4-08 | dba_key_split | Verified | Required positional null and named false are reported by slot, with string length and unknown expression categories available from the same argument rules. Runtime variable values stay unknown. |
@@ -81,7 +81,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-10 | String increment | Verified | `++` and `--` are grouped with operand type and numeric/nonnumeric string classification when the preceding simple assignment proves it. Other operands and string content without literal evidence retain unknown categories. |
 | PHP-8.5-11 | report_memleaks | Partial | The raw INI boolean and observation provenance are represented. Effective runtime value and comparison with the default are unavailable. |
 | PHP-8.5-12 | register_argc_argv | Partial | Raw INI boolean, CLI build and approved `$argc`/`$argv`/superglobal access categories. Proven effective values and variable bindings remain unavailable. |
-| PHP-8.5-13 | disable_classes | Unavailable | The INI allowlist has no classifier for `disable_classes` or the names in its value. |
+| PHP-8.5-13 | disable_classes | Verified | A raw declaration distinguishes configured public class names, a bucket for other entries and unknown substitutions. Effectiveness on a particular PHP runtime remains outside the observation. |
 | PHP-8.5-14 | Reflection accessibility | Partial | Direct `ReflectionMethod` and `ReflectionProperty` calls expose their argument slot. Cast types and literal booleans are representable. Receiver inference stays bounded to direct construction. |
 | PHP-8.5-15 | Reflection nullability | Partial | `ReflectionParameter::allowsNull` on a proved receiver. Variable receiver and indirect use remain unknown. |
 | PHP-8.5-16 | Reflection constant lookup | Unavailable | The two public reflection methods have call shapes. Reflected target, member existence and a matching guard are unavailable. |
@@ -110,7 +110,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-39 | cURL share cleanup | Verified | Confirmed direct and first-class callable uses of `curl_share_close`. |
 | PHP-8.5-40 | GD cleanup | Verified | Confirmed direct and first-class callable uses of `imagedestroy`. |
 | PHP-8.5-41 | OpenSSL derive length | Verified | Omitted and explicitly named zero length, with other integer ranges available from the argument classifier. Runtime expressions remain unknown. |
-| PHP-8.5-42 | intl error level | Unavailable | The INI allowlist has no `intl.error_level` encoder or join with source mutations. |
+| PHP-8.5-42 | intl error level | Partial | The raw INI snapshot retains the approved `intl.error_level` categories and preserves unknown values. Source mutations of that directive remain unresolved. |
 | PHP-8.5-43 | MySQLi execute alias | Verified | Direct and first-class callable uses retain the distinct `mysqli_execute` and `mysqli_stmt_execute` names. |
 | PHP-8.5-44 | Oracle LDAP | Unavailable | The build registers generic LDAP APIs. Oracle vendor, Oracle-only extensions and the historical constant inventory are unavailable. |
 | PHP-8.5-45 | finfo context | Verified | Omitted and named explicit null for `finfo_buffer`. Dynamic context values remain unknown. |

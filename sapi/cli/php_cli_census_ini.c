@@ -23,6 +23,13 @@ typedef enum {
 	CENSUS_INI_MEMORY_LIMIT,
 	CENSUS_INI_SECONDS,
 	CENSUS_INI_PRESENCE,
+	CENSUS_INI_SESSION_LENGTH,
+	CENSUS_INI_SESSION_BITS,
+	CENSUS_INI_ERROR_LEVEL,
+	CENSUS_INI_ERROR_REPORTING,
+	CENSUS_INI_DISABLED_CLASSES,
+	CENSUS_INI_DISABLED_FUNCTIONS,
+	CENSUS_INI_JIT,
 } census_ini_kind;
 
 enum {
@@ -53,20 +60,54 @@ static const struct {
 };
 static const zend_long census_ini_durations[] = {0, 30, 60, 120, 300};
 static const char census_ini_configured[] = "configured";
+static const char *const census_ini_jit_modes[] = {"disable", "off", "tracing", "function", "other"};
+
+static const struct {
+	zend_long value;
+	const char *name;
+} census_ini_error_levels[] = {
+#define CENSUS_ERROR_LEVEL(level) {level, #level}
+	CENSUS_ERROR_LEVEL(E_ERROR), CENSUS_ERROR_LEVEL(E_WARNING), CENSUS_ERROR_LEVEL(E_PARSE),
+	CENSUS_ERROR_LEVEL(E_NOTICE), CENSUS_ERROR_LEVEL(E_CORE_ERROR), CENSUS_ERROR_LEVEL(E_CORE_WARNING),
+	CENSUS_ERROR_LEVEL(E_COMPILE_ERROR), CENSUS_ERROR_LEVEL(E_COMPILE_WARNING), CENSUS_ERROR_LEVEL(E_USER_ERROR),
+	CENSUS_ERROR_LEVEL(E_USER_WARNING), CENSUS_ERROR_LEVEL(E_USER_NOTICE), CENSUS_ERROR_LEVEL(E_STRICT),
+	CENSUS_ERROR_LEVEL(E_RECOVERABLE_ERROR), CENSUS_ERROR_LEVEL(E_DEPRECATED), CENSUS_ERROR_LEVEL(E_USER_DEPRECATED),
+	CENSUS_ERROR_LEVEL(E_ALL),
+#undef CENSUS_ERROR_LEVEL
+};
+
+enum {
+	CENSUS_INI_MIN_SESSION_LENGTH = 22,
+	CENSUS_INI_MAX_SESSION_LENGTH = 256,
+	CENSUS_INI_MIN_SESSION_BITS = 4,
+	CENSUS_INI_MAX_SESSION_BITS = 6,
+	CENSUS_INI_HISTORICAL_E_ALL = E_ALL | E_STRICT,
+	CENSUS_INI_MAX_KNOWN_SYMBOLS = 256,
+};
 
 static const struct {
 	const char *name;
 	census_ini_kind kind;
 } census_ini_rules[] = {
 	{"auto_prepend_file", CENSUS_INI_PRESENCE},
+	{"disable_classes", CENSUS_INI_DISABLED_CLASSES},
+	{"disable_functions", CENSUS_INI_DISABLED_FUNCTIONS},
 	{"display_errors", CENSUS_INI_DISPLAY_ERRORS},
 	{"error_log", CENSUS_INI_DESTINATION},
+	{"error_reporting", CENSUS_INI_ERROR_REPORTING},
 	{"include_path", CENSUS_INI_PRESENCE},
+	{"intl.error_level", CENSUS_INI_ERROR_LEVEL},
 	{"max_execution_time", CENSUS_INI_SECONDS},
 	{"memory_limit", CENSUS_INI_MEMORY_LIMIT},
 	{"open_basedir", CENSUS_INI_PRESENCE},
+	{"opcache.enable", CENSUS_INI_BOOLEAN},
+	{"opcache.enable_cli", CENSUS_INI_BOOLEAN},
+	{"opcache.jit", CENSUS_INI_JIT},
 	{"register_argc_argv", CENSUS_INI_BOOLEAN},
 	{"report_memleaks", CENSUS_INI_BOOLEAN},
+	{"session.save_path", CENSUS_INI_PRESENCE},
+	{"session.sid_bits_per_character", CENSUS_INI_SESSION_BITS},
+	{"session.sid_length", CENSUS_INI_SESSION_LENGTH},
 };
 
 typedef struct {
@@ -128,6 +169,150 @@ static void census_ini_duration(zval *result, const zend_string *input)
 	ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_OTHER]);
 }
 
+static void census_ini_integer(zval *result, const zend_string *input, zend_long min, zend_long max)
+{
+	zend_long value;
+	if (is_numeric_string(ZSTR_VAL(input), ZSTR_LEN(input), &value, NULL, false) == IS_LONG
+			&& value >= min && value <= max) {
+		ZVAL_LONG(result, value);
+	}
+}
+
+static void census_ini_error_level(zval *result, const zend_string *input)
+{
+	zend_long value;
+	const bool numeric = is_numeric_string(ZSTR_VAL(input), ZSTR_LEN(input), &value, NULL, false) == IS_LONG;
+	if (numeric && (value == 0 || value == CENSUS_INI_HISTORICAL_E_ALL)) {
+		ZVAL_LONG(result, value);
+		return;
+	}
+	for (size_t i = 0; i < sizeof(census_ini_error_levels) / sizeof(census_ini_error_levels[0]); i++) {
+		const char *name = census_ini_error_levels[i].name;
+		if (numeric ? value == census_ini_error_levels[i].value : zend_string_equals_cstr(input, name, strlen(name))) {
+			ZVAL_LONG(result, census_ini_error_levels[i].value);
+			return;
+		}
+	}
+}
+
+typedef enum {
+	CENSUS_REPORT_ERRORS_NONE,
+	CENSUS_REPORT_ERRORS_FATAL,
+	CENSUS_REPORT_ERRORS_ALL,
+	CENSUS_REPORT_ERRORS_WITHOUT_DEPRECATED,
+	CENSUS_REPORT_ERROR_MODES,
+} census_ini_reporting_mode;
+
+static void census_ini_reporting_modes(zval *result, census_ini_reporting_mode mode)
+{
+	array_init(result);
+	if (mode == CENSUS_REPORT_ERRORS_FATAL) {
+		add_next_index_string(result, "E_ERROR");
+	} else if (mode == CENSUS_REPORT_ERRORS_ALL || mode == CENSUS_REPORT_ERRORS_WITHOUT_DEPRECATED) {
+		add_next_index_string(result, "E_ALL");
+		if (mode == CENSUS_REPORT_ERRORS_WITHOUT_DEPRECATED) {
+			add_next_index_string(result, "E_DEPRECATED");
+		}
+	}
+}
+
+static bool census_ini_reporting_excludes_deprecated(const char *expression)
+{
+	if (strncmp(expression, ZEND_STRL("E_ALL")) != 0) {
+		return false;
+	}
+	expression += sizeof("E_ALL") - 1;
+	expression += strspn(expression, " \t");
+	if (*expression != '&') {
+		return false;
+	}
+	expression++;
+	expression += strspn(expression, " \t");
+	if (*expression != '~') {
+		return false;
+	}
+	expression++;
+	expression += strspn(expression, " \t");
+	return strcmp(expression, "E_DEPRECATED") == 0;
+}
+
+static void census_ini_error_reporting(zval *result, const zend_string *input)
+{
+	zend_long value;
+	const bool numeric = is_numeric_string(ZSTR_VAL(input), ZSTR_LEN(input), &value, NULL, false) == IS_LONG;
+	if (numeric && value == 0) {
+		census_ini_reporting_modes(result, CENSUS_REPORT_ERRORS_NONE);
+	} else if (numeric ? value == E_ERROR : zend_string_equals_literal(input, "E_ERROR")) {
+		census_ini_reporting_modes(result, CENSUS_REPORT_ERRORS_FATAL);
+	} else if (numeric ? (value == E_ALL || value == CENSUS_INI_HISTORICAL_E_ALL)
+			: zend_string_equals_literal(input, "E_ALL")) {
+		census_ini_reporting_modes(result, CENSUS_REPORT_ERRORS_ALL);
+	} else if (numeric ? (value == (E_ALL & ~E_DEPRECATED) || value == (CENSUS_INI_HISTORICAL_E_ALL & ~E_DEPRECATED))
+			: census_ini_reporting_excludes_deprecated(ZSTR_VAL(input))) {
+		census_ini_reporting_modes(result, CENSUS_REPORT_ERRORS_WITHOUT_DEPRECATED);
+	}
+}
+
+static bool census_ini_list_separator(char c)
+{
+	return c == ',' || c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+static int census_ini_symbol_order(Bucket *a, Bucket *b)
+{
+	return zend_binary_strcmp(ZSTR_VAL(a->key), ZSTR_LEN(a->key), ZSTR_VAL(b->key), ZSTR_LEN(b->key));
+}
+
+static void census_ini_disabled(zval *result, const zend_string *input, bool classes)
+{
+	const char *bytes = ZSTR_VAL(input);
+	const size_t length = ZSTR_LEN(input);
+	HashTable names;
+	zend_hash_init(&names, 0, NULL, NULL, false);
+	size_t other = 0;
+	for (size_t offset = 0; offset < length;) {
+		const size_t start = offset;
+		while (offset < length && !census_ini_list_separator(bytes[offset])) {
+			offset++;
+		}
+		const size_t size = offset - start;
+		if (offset < length) {
+			offset++;
+		}
+		if (!size) {
+			continue;
+		}
+		zend_string *name = NULL;
+		if (size <= 255 && classes) {
+			const zend_class_entry *ce = php_cli_census_class(bytes + start, size);
+			name = ce ? ce->name : NULL;
+		} else if (size <= 255) {
+			const zend_internal_function *function = php_cli_census_signature(bytes + start, size);
+			name = function && zend_string_equals_cstr(function->function_name, bytes + start, size)
+				? function->function_name : NULL;
+		}
+		if (name && zend_hash_exists(&names, name)) {
+			continue;
+		}
+		if (name && zend_hash_num_elements(&names) < CENSUS_INI_MAX_KNOWN_SYMBOLS) {
+			zend_hash_add_empty_element(&names, name);
+		} else {
+			other++;
+		}
+	}
+	array_init(result);
+	zval known;
+	array_init_size(&known, zend_hash_num_elements(&names));
+	zend_hash_sort(&names, census_ini_symbol_order, false);
+	zend_string *name;
+	ZEND_HASH_FOREACH_STR_KEY(&names, name) {
+		add_next_index_str(&known, zend_string_copy(name));
+	} ZEND_HASH_FOREACH_END();
+	zend_hash_destroy(&names);
+	add_assoc_zval(result, "known", &known);
+	add_assoc_string(result, "other_count", php_cli_census_bucket(other));
+}
+
 static void census_ini_value(zval *result, census_ini_kind kind, const zend_string *input)
 {
 	ZVAL_NULL(result);
@@ -167,6 +352,34 @@ static void census_ini_value(zval *result, census_ini_kind kind, const zend_stri
 		case CENSUS_INI_PRESENCE:
 			ZVAL_STRING(result, ZSTR_LEN(input) ? census_ini_configured : census_ini_destinations[CENSUS_INI_UNSET]);
 			break;
+		case CENSUS_INI_SESSION_LENGTH:
+			census_ini_integer(result, input, CENSUS_INI_MIN_SESSION_LENGTH, CENSUS_INI_MAX_SESSION_LENGTH);
+			break;
+		case CENSUS_INI_SESSION_BITS:
+			census_ini_integer(result, input, CENSUS_INI_MIN_SESSION_BITS, CENSUS_INI_MAX_SESSION_BITS);
+			break;
+		case CENSUS_INI_ERROR_LEVEL:
+			census_ini_error_level(result, input);
+			break;
+		case CENSUS_INI_ERROR_REPORTING:
+			census_ini_error_reporting(result, input);
+			break;
+		case CENSUS_INI_DISABLED_CLASSES:
+		case CENSUS_INI_DISABLED_FUNCTIONS:
+			census_ini_disabled(result, input, kind == CENSUS_INI_DISABLED_CLASSES);
+			break;
+		case CENSUS_INI_JIT: {
+			const char *selected = census_ini_destinations[CENSUS_INI_OTHER];
+			for (size_t i = 0; i < sizeof(census_ini_jit_modes) / sizeof(census_ini_jit_modes[0]); i++) {
+				const char *mode = census_ini_jit_modes[i];
+				if (zend_string_equals_cstr_ci(input, mode, strlen(mode))) {
+					selected = mode;
+					break;
+				}
+			}
+			ZVAL_STRING(result, selected);
+			break;
+		}
 	}
 }
 
@@ -205,6 +418,42 @@ void php_cli_census_ini_domains(zval *domains)
 			case CENSUS_INI_PRESENCE:
 				add_next_index_string(&values, census_ini_destinations[CENSUS_INI_UNSET]);
 				add_next_index_string(&values, census_ini_configured);
+				break;
+			case CENSUS_INI_SESSION_LENGTH:
+			case CENSUS_INI_SESSION_BITS: {
+				const bool length = census_ini_rules[i].kind == CENSUS_INI_SESSION_LENGTH;
+				const zend_long min = length ? CENSUS_INI_MIN_SESSION_LENGTH : CENSUS_INI_MIN_SESSION_BITS;
+				const zend_long max = length ? CENSUS_INI_MAX_SESSION_LENGTH : CENSUS_INI_MAX_SESSION_BITS;
+				for (zend_long number = min; number <= max; number++) {
+					add_next_index_long(&values, number);
+				}
+				break;
+			}
+			case CENSUS_INI_ERROR_LEVEL:
+				add_next_index_long(&values, 0);
+				for (size_t j = 0; j < sizeof(census_ini_error_levels) / sizeof(census_ini_error_levels[0]); j++) {
+					add_next_index_long(&values, census_ini_error_levels[j].value);
+				}
+				add_next_index_long(&values, CENSUS_INI_HISTORICAL_E_ALL);
+				break;
+			case CENSUS_INI_ERROR_REPORTING:
+				for (census_ini_reporting_mode j = 0; j < CENSUS_REPORT_ERROR_MODES; j++) {
+					zval mode;
+					census_ini_reporting_modes(&mode, j);
+					add_next_index_zval(&values, &mode);
+				}
+				break;
+			case CENSUS_INI_DISABLED_CLASSES:
+			case CENSUS_INI_DISABLED_FUNCTIONS:
+				zend_hash_clean(Z_ARRVAL(values));
+				add_assoc_string(&values, "symbols", census_ini_rules[i].kind == CENSUS_INI_DISABLED_CLASSES
+					? "class_like" : "functions");
+				add_assoc_long(&values, "max_known", CENSUS_INI_MAX_KNOWN_SYMBOLS);
+				break;
+			case CENSUS_INI_JIT:
+				for (size_t j = 0; j < sizeof(census_ini_jit_modes) / sizeof(census_ini_jit_modes[0]); j++) {
+					add_next_index_string(&values, census_ini_jit_modes[j]);
+				}
 				break;
 		}
 		add_assoc_zval(domains, census_ini_rules[i].name, &values);
