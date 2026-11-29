@@ -99,6 +99,8 @@ typedef enum {
 census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts);
 extern const char *const php_cli_census_functions[CENSUS_FUNCTION_COUNT];
 const zend_internal_function *php_cli_census_signature(unsigned int function);
+const char *php_cli_census_bucket(size_t count);
+void php_cli_census_environment(zval *environment, const zend_string *configuration);
 int php_cli_census_run(const char *path);
 
 #endif

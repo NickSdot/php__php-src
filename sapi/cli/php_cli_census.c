@@ -24,6 +24,7 @@
 
 enum {
 	CENSUS_MAX_SOURCE_BYTES = 4 * 1024 * 1024,
+	CENSUS_MAX_INI_BYTES = 128 * 1024,
 	CENSUS_MAX_ENTRIES = 100000,
 	CENSUS_MAX_DIRECTORY_DEPTH = 64,
 	CENSUS_MAX_SECONDS = 30,
@@ -77,19 +78,39 @@ static zend_string *census_read_source(int file, size_t size)
 	return NULL;
 }
 
+static int census_open_regular(int directory, const char *name, struct stat *metadata, size_t limit)
+{
+	int file = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	if (file != -1 && (fstat(file, metadata) == -1 || !S_ISREG(metadata->st_mode)
+			|| metadata->st_size < 0 || (uintmax_t) metadata->st_size > limit)) {
+		close(file);
+		return -1;
+	}
+	return file;
+}
+
+static zend_string *census_read_configuration(int directory)
+{
+	struct stat metadata;
+	if (fstatat(directory, "php.ini", &metadata, AT_SYMLINK_NOFOLLOW) == -1
+			|| !S_ISREG(metadata.st_mode)) {
+		return NULL;
+	}
+	int file = census_open_regular(directory, "php.ini", &metadata, CENSUS_MAX_INI_BYTES);
+	if (file == -1) {
+		return NULL;
+	}
+	zend_string *source = census_read_source(file, metadata.st_size);
+	close(file);
+	return source;
+}
+
 static void census_scan_file(census_scan *scan, int directory, const char *name)
 {
 	scan->discovered++;
-	int file = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-	if (file == -1) {
-		scan->skipped++;
-		return;
-	}
-
 	struct stat metadata;
-	if (fstat(file, &metadata) == -1 || !S_ISREG(metadata.st_mode)
-			|| metadata.st_size < 0 || metadata.st_size > CENSUS_MAX_SOURCE_BYTES) {
-		close(file);
+	int file = census_open_regular(directory, name, &metadata, CENSUS_MAX_SOURCE_BYTES);
+	if (file == -1) {
 		scan->skipped++;
 		return;
 	}
@@ -174,7 +195,7 @@ static void census_scan_directory(census_scan *scan, int directory, unsigned int
 	closedir(entries);
 }
 
-static const char *census_bucket(size_t count)
+const char *php_cli_census_bucket(size_t count)
 {
 	static const struct {
 		size_t maximum;
@@ -268,7 +289,7 @@ static void census_report_functions(zval *functions, const census_source_facts *
 				add_next_index_zval(&arguments, &argument);
 			}
 			array_init(&row);
-			add_assoc_string(&row, "count", census_bucket(Z_LVAL_P(count)));
+			add_assoc_string(&row, "count", php_cli_census_bucket(Z_LVAL_P(count)));
 			add_assoc_string(&row, "resolution", "confirmed");
 			add_assoc_zval(&row, "arguments", &arguments);
 			add_assoc_string(&row, "result_use", result_uses[shape.result_use]);
@@ -322,7 +343,7 @@ static void census_report_class_names(zval *rows, const census_source_facts *fac
 				}
 				zval row;
 				array_init(&row);
-				add_assoc_string(&row, "count", census_bucket(count));
+				add_assoc_string(&row, "count", php_cli_census_bucket(count));
 				add_assoc_string(&row, "operand", operands[operand]);
 				add_assoc_string(&row, "name_form", names[form]);
 				add_assoc_string(&row, "import_match", imports[import]);
@@ -351,11 +372,11 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 	array_init(group);
 	add_assoc_bool(group, "complete", false);
 	if (scan) {
-		add_assoc_string(group, "files_discovered", census_bucket(scan->discovered));
-		add_assoc_string(group, "files_parsed", census_bucket(scan->parsed));
-		add_assoc_string(group, "files_failed", census_bucket(scan->failed));
-		add_assoc_string(group, "files_skipped", census_bucket(scan->skipped));
-		add_assoc_string(group, "unresolved_calls", census_bucket(scan->facts.unresolved_calls));
+		add_assoc_string(group, "files_discovered", php_cli_census_bucket(scan->discovered));
+		add_assoc_string(group, "files_parsed", php_cli_census_bucket(scan->parsed));
+		add_assoc_string(group, "files_failed", php_cli_census_bucket(scan->failed));
+		add_assoc_string(group, "files_skipped", php_cli_census_bucket(scan->skipped));
+		add_assoc_string(group, "unresolved_calls", php_cli_census_bucket(scan->facts.unresolved_calls));
 
 		zval functions, class_names;
 		census_report_functions(&functions, &scan->facts);
@@ -365,16 +386,16 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 
 		zval syntax;
 		array_init(&syntax);
-		add_assoc_string(&syntax, "(int)", census_bucket(scan->facts.canonical_int_casts));
-		add_assoc_string(&syntax, "(integer)", census_bucket(scan->facts.integer_cast_aliases));
+		add_assoc_string(&syntax, "(int)", php_cli_census_bucket(scan->facts.canonical_int_casts));
+		add_assoc_string(&syntax, "(integer)", php_cli_census_bucket(scan->facts.integer_cast_aliases));
 		add_assoc_zval(data, "syntax", &syntax);
 
 		zval candidates, occurrences;
 		array_init(&candidates);
 		array_init(&occurrences);
-		add_assoc_string(&occurrences, "class_constant_exact", census_bucket(scan->facts.namespace_constants));
+		add_assoc_string(&occurrences, "class_constant_exact", php_cli_census_bucket(scan->facts.namespace_constants));
 		add_assoc_string(&occurrences, "class_constant_case_variant",
-			census_bucket(scan->facts.namespace_constant_case_variants));
+			php_cli_census_bucket(scan->facts.namespace_constant_case_variants));
 		add_assoc_zval(&candidates, "namespace", &occurrences);
 		add_assoc_zval(data, "keyword_matches", &candidates);
 	} else {
@@ -391,7 +412,8 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 	add_assoc_zval(group, "families", &families);
 }
 
-static bool census_write_report(const census_scan *scan)
+/* Takes ownership of environment. */
+static bool census_write_report(const census_scan *scan, zval *environment)
 {
 	zval report, coverage, application, application_coverage, dependency_coverage;
 	array_init(&report);
@@ -404,7 +426,7 @@ static bool census_write_report(const census_scan *scan)
 	add_assoc_string(&report, "php_version", PHP_VERSION);
 	add_assoc_null(&report, "period");
 	add_assoc_null(&report, "dedup_id");
-	add_assoc_null(&report, "environment");
+	add_assoc_zval(&report, "environment", environment);
 	add_assoc_null(&report, "composer");
 	add_assoc_zval(&report, "coverage", &coverage);
 	add_assoc_zval(&report, "application", &application);
@@ -428,6 +450,13 @@ static int census_collect(const char *path)
 		return 1;
 	}
 
+	zval environment;
+	zend_string *configuration = census_read_configuration(directory);
+	php_cli_census_environment(&environment, configuration);
+	if (configuration) {
+		zend_string_release(configuration);
+	}
+
 	census_scan scan = { .deadline = zend_hrtime() + CENSUS_MAX_SECONDS * (zend_hrtime_t) ZEND_NANO_IN_SEC };
 	zend_hash_init(&scan.seen_files, 0, NULL, NULL, false);
 	zend_hash_init(&scan.facts.call_shapes, 0, NULL, NULL, false);
@@ -435,7 +464,7 @@ static int census_collect(const char *path)
 	zend_hash_destroy(&scan.seen_files);
 	zend_hash_sort(&scan.facts.call_shapes, census_compare_calls, false);
 
-	bool written = census_write_report(&scan);
+	bool written = census_write_report(&scan, &environment);
 	zend_hash_destroy(&scan.facts.call_shapes);
 	if (!written) {
 		fputs("Census could not write a report.\n", stderr);
