@@ -25,6 +25,35 @@ typedef enum {
 	CENSUS_INI_PRESENCE,
 } census_ini_kind;
 
+enum {
+	CENSUS_INI_UNSET,
+	CENSUS_INI_SYSLOG,
+	CENSUS_INI_STDERR,
+	CENSUS_INI_FILE,
+	CENSUS_INI_OTHER,
+};
+
+static const char *const census_ini_destinations[] = {
+	[CENSUS_INI_UNSET] = "not_configured",
+	[CENSUS_INI_SYSLOG] = "syslog",
+	[CENSUS_INI_STDERR] = "stderr",
+	[CENSUS_INI_FILE] = "file",
+	[CENSUS_INI_OTHER] = "other",
+};
+
+static const struct {
+	zend_long size;
+	const char *label;
+} census_ini_sizes[] = {
+	{-1, "-1"},
+	{128 * 1024 * 1024, "128M"},
+	{256 * 1024 * 1024, "256M"},
+	{512 * 1024 * 1024, "512M"},
+	{1024 * 1024 * 1024, "1G"},
+};
+static const zend_long census_ini_durations[] = {0, 30, 60, 120, 300};
+static const char census_ini_configured[] = "configured";
+
 static const struct {
 	const char *name;
 	census_ini_kind kind;
@@ -75,14 +104,13 @@ static void census_ini_size(zval *result, const zend_string *input)
 		zend_string_release(error);
 		return;
 	}
-	switch (bytes) {
-		case -1: ZVAL_STRING(result, "-1"); break;
-		case 128 * 1024 * 1024: ZVAL_STRING(result, "128M"); break;
-		case 256 * 1024 * 1024: ZVAL_STRING(result, "256M"); break;
-		case 512 * 1024 * 1024: ZVAL_STRING(result, "512M"); break;
-		case 1024 * 1024 * 1024: ZVAL_STRING(result, "1G"); break;
-		default: ZVAL_STRING(result, "other"); break;
+	for (size_t i = 0; i < sizeof(census_ini_sizes) / sizeof(census_ini_sizes[0]); i++) {
+		if (bytes == census_ini_sizes[i].size) {
+			ZVAL_STRING(result, census_ini_sizes[i].label);
+			return;
+		}
 	}
+	ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_OTHER]);
 }
 
 static void census_ini_duration(zval *result, const zend_string *input)
@@ -91,18 +119,13 @@ static void census_ini_duration(zval *result, const zend_string *input)
 	if (is_numeric_string(ZSTR_VAL(input), ZSTR_LEN(input), &seconds, NULL, false) != IS_LONG) {
 		return;
 	}
-	switch (seconds) {
-		case 0:
-		case 30:
-		case 60:
-		case 120:
-		case 300:
+	for (size_t i = 0; i < sizeof(census_ini_durations) / sizeof(census_ini_durations[0]); i++) {
+		if (seconds == census_ini_durations[i]) {
 			ZVAL_LONG(result, seconds);
-			break;
-		default:
-			ZVAL_STRING(result, "other");
-			break;
+			return;
+		}
 	}
+	ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_OTHER]);
 }
 
 static void census_ini_value(zval *result, census_ini_kind kind, const zend_string *input)
@@ -115,7 +138,7 @@ static void census_ini_value(zval *result, census_ini_kind kind, const zend_stri
 	switch (kind) {
 		case CENSUS_INI_DISPLAY_ERRORS:
 			if (zend_string_equals_literal_ci(input, "stderr")) {
-				ZVAL_STRING(result, "stderr");
+				ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_STDERR]);
 				break;
 			}
 			ZEND_FALLTHROUGH;
@@ -124,15 +147,15 @@ static void census_ini_value(zval *result, census_ini_kind kind, const zend_stri
 			break;
 		case CENSUS_INI_DESTINATION:
 			if (ZSTR_LEN(input) == 0) {
-				ZVAL_STRING(result, "not_configured");
+				ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_UNSET]);
 			} else if (zend_string_equals_literal(input, "syslog")) {
-				ZVAL_STRING(result, "syslog");
+				ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_SYSLOG]);
 			} else if (zend_string_equals_literal(input, "/dev/stderr")) {
-				ZVAL_STRING(result, "stderr");
+				ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_STDERR]);
 			} else if (strstr(ZSTR_VAL(input), "://")) {
-				ZVAL_STRING(result, "other");
+				ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_OTHER]);
 			} else {
-				ZVAL_STRING(result, "file");
+				ZVAL_STRING(result, census_ini_destinations[CENSUS_INI_FILE]);
 			}
 			break;
 		case CENSUS_INI_MEMORY_LIMIT:
@@ -142,8 +165,49 @@ static void census_ini_value(zval *result, census_ini_kind kind, const zend_stri
 			census_ini_duration(result, input);
 			break;
 		case CENSUS_INI_PRESENCE:
-			ZVAL_STRING(result, ZSTR_LEN(input) ? "configured" : "not_configured");
+			ZVAL_STRING(result, ZSTR_LEN(input) ? census_ini_configured : census_ini_destinations[CENSUS_INI_UNSET]);
 			break;
+	}
+}
+
+void php_cli_census_ini_domains(zval *domains)
+{
+	array_init(domains);
+	for (size_t i = 0; i < sizeof(census_ini_rules) / sizeof(census_ini_rules[0]); i++) {
+		zval values;
+		array_init(&values);
+		add_next_index_null(&values);
+		switch (census_ini_rules[i].kind) {
+			case CENSUS_INI_DISPLAY_ERRORS:
+				add_next_index_string(&values, census_ini_destinations[CENSUS_INI_STDERR]);
+				ZEND_FALLTHROUGH;
+			case CENSUS_INI_BOOLEAN:
+				add_next_index_bool(&values, false);
+				add_next_index_bool(&values, true);
+				break;
+			case CENSUS_INI_DESTINATION:
+				for (size_t j = 0; j < sizeof(census_ini_destinations) / sizeof(census_ini_destinations[0]); j++) {
+					add_next_index_string(&values, census_ini_destinations[j]);
+				}
+				break;
+			case CENSUS_INI_MEMORY_LIMIT:
+				for (size_t j = 0; j < sizeof(census_ini_sizes) / sizeof(census_ini_sizes[0]); j++) {
+					add_next_index_string(&values, census_ini_sizes[j].label);
+				}
+				add_next_index_string(&values, census_ini_destinations[CENSUS_INI_OTHER]);
+				break;
+			case CENSUS_INI_SECONDS:
+				for (size_t j = 0; j < sizeof(census_ini_durations) / sizeof(census_ini_durations[0]); j++) {
+					add_next_index_long(&values, census_ini_durations[j]);
+				}
+				add_next_index_string(&values, census_ini_destinations[CENSUS_INI_OTHER]);
+				break;
+			case CENSUS_INI_PRESENCE:
+				add_next_index_string(&values, census_ini_destinations[CENSUS_INI_UNSET]);
+				add_next_index_string(&values, census_ini_configured);
+				break;
+		}
+		add_assoc_zval(domains, census_ini_rules[i].name, &values);
 	}
 }
 

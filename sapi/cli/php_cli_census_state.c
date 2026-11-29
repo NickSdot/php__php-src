@@ -30,7 +30,6 @@ enum {
 	CENSUS_PERIOD_LENGTH = 7,
 	CENSUS_TOKEN_LENGTH = 32,
 	CENSUS_DIGEST_LENGTH = 32,
-	CENSUS_MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024,
 };
 
 typedef enum {
@@ -540,6 +539,7 @@ int php_cli_census_workflow(int argc, char *const argv[])
 		}
 		zval rules;
 		php_cli_census_api_rules(&rules);
+		php_cli_census_report_rules(&rules);
 		php_cli_census_composer_rules(&rules);
 		return php_cli_census_write_json(&rules) ? 0 : 1;
 	}

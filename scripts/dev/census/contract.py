@@ -1,0 +1,321 @@
+"""Validate upload reports against the rules emitted by a trusted Census build."""
+
+import json
+import zlib
+
+
+MAX_COMPRESSED_BYTES = 1024 * 1024
+
+
+class InvalidReport(ValueError):
+    pass
+
+
+def require(condition):
+    if not condition:
+        raise InvalidReport("Invalid Census report")
+
+
+def fields(value, required, optional=()):
+    require(type(value) is dict)
+    required = set(required)
+    require(required <= value.keys() <= required.union(optional))
+    return value
+
+
+def sequence(value, limit):
+    require(type(value) is list and len(value) <= limit)
+    return value
+
+
+def choice(value, choices):
+    require(type(value) is str and value in choices)
+    return value
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result)
+        result[key] = value
+    return result
+
+
+def parse_integer(text):
+    require(len(text) <= 10)
+    return int(text)
+
+
+def reject_number(_):
+    raise InvalidReport("Invalid Census report")
+
+
+def bound_structure(payload):
+    # Count structural tokens outside strings before allocating the parsed tree.
+    depth = tokens = 0
+    quoted = escaped = False
+    for byte in payload:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif byte == 92:
+                escaped = True
+            elif byte == 34:
+                quoted = False
+        elif byte == 34:
+            quoted = True
+        elif byte in (91, 123):
+            depth += 1
+            require(depth <= 32)
+            tokens += 1
+        elif byte in (93, 125):
+            depth -= 1
+            require(depth >= 0)
+        elif byte in (44, 58):
+            tokens += 1
+        if tokens > 262_144:
+            raise InvalidReport("Invalid Census report")
+
+
+def check_wire_limit(payload, encoding, limit):
+    require(type(payload) is bytes and encoding in ("identity", "gzip"))
+    wire_limit = min(limit, MAX_COMPRESSED_BYTES) if encoding == "gzip" else limit
+    require(0 < len(payload) <= wire_limit)
+
+
+def read_report(payload, encoding, limit):
+    check_wire_limit(payload, encoding, limit)
+    if encoding == "gzip":
+        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        try:
+            payload = decoder.decompress(payload, limit + 1)
+        except zlib.error:
+            raise InvalidReport("Invalid Census report") from None
+        require(decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail)
+    require(0 < len(payload) <= limit)
+    bound_structure(payload)
+    try:
+        return json.loads(payload.decode("utf-8"), object_pairs_hook=unique_object,
+                          parse_int=parse_integer, parse_float=reject_number, parse_constant=reject_number)
+    except (UnicodeError, json.JSONDecodeError):
+        raise InvalidReport("Invalid Census report") from None
+
+
+class ReportContract:
+    COVERAGE_COUNTERS = ("files_discovered", "files_parsed", "files_failed", "files_skipped", "unresolved_calls")
+    TOP_LEVEL = ("php_version", "period", "dedup_id", "environment", "composer",
+                 "coverage", "application", "other_dependencies")
+
+    def __init__(self, build_rules):
+        self.rules = build_rules
+        self.vocabulary = build_rules["report_vocabulary"]
+        self.limits = build_rules["report_limits"]
+        self.measured = self.vocabulary["measured_families"]
+        self.unavailable = self.vocabulary["unavailable_families"]
+        self.buckets = frozenset(self.vocabulary["buckets"])
+        self.releases = {(rule["name"], rule["version"]) for rule in build_rules["composer_releases"]}
+
+    def validate(self, payload, encoding, period, dedup_id):
+        report = fields(read_report(payload, encoding, self.limits["report_bytes"]), self.TOP_LEVEL)
+        require(report["php_version"] == self.rules["php_version"])
+        require(report["period"] == period and report["dedup_id"] == dedup_id)
+        self.environment(report["environment"])
+        self.composer(report["composer"])
+        coverage = fields(report["coverage"], ("application", "other_dependencies"))
+        for group in ("application", "other_dependencies"):
+            data = report[group]
+            measured = group == "application" or data is not None
+            self.coverage(coverage[group], measured)
+            if measured:
+                self.group(data)
+        return report
+
+    def count(self, value, positive=False):
+        choice(value, self.buckets)
+        require(not positive or value != "0")
+
+    def environment(self, value):
+        expected = self.vocabulary["environment"]
+        environment = fields(value, expected)
+        for key, expected_value in expected.items():
+            if key not in ("ini", "unrecognized_ini_count"):
+                require(type(environment[key]) is type(expected_value) and environment[key] == expected_value)
+        if environment["ini"] is None:
+            require(environment["unrecognized_ini_count"] is None)
+            return
+        self.count(environment["unrecognized_ini_count"])
+        domains = self.vocabulary["ini_domains"]
+        for name, raw_observation in fields(environment["ini"], (), domains).items():
+            observation = fields(raw_observation, ("value", "explicit", "differs_from_default", "source"))
+            require(observation["explicit"] is True and observation["differs_from_default"] is None
+                    and observation["source"] == "configuration")
+            value = observation["value"]
+            require(any(type(value) is type(candidate) and value == candidate for candidate in domains[name]))
+
+    def composer(self, value):
+        if value is None:
+            return
+        composer = fields(value, ("autoload", "packages", "unrecognized_package_count"))
+        self.count(composer["unrecognized_package_count"])
+        autoload = fields(composer["autoload"], ("psr-4", "psr-0", "classmap", "files", "custom"))
+        require(autoload["custom"] is None)
+        kinds = {type(autoload[key]) for key in ("psr-4", "psr-0", "classmap", "files")}
+        require(kinds == {bool} or kinds == {type(None)})
+        packages = set()
+        for package in sequence(composer["packages"], len(self.releases)):
+            row = fields(package, ("name", "version", "content"))
+            require(type(row["name"]) is str and type(row["version"]) is str)
+            release = (row["name"], row["version"])
+            require(release in self.releases and release not in packages)
+            packages.add(release)
+            choice(row["content"], ("locked_only", "locally_measured", "verified_public"))
+
+    def coverage(self, value, measured):
+        coverage = fields(value, (*self.COVERAGE_COUNTERS, "complete", "families"))
+        require(coverage["complete"] is False)
+        for name in self.COVERAGE_COUNTERS:
+            if measured:
+                self.count(coverage[name])
+            else:
+                require(coverage[name] is None)
+        families = fields(coverage["families"], (*self.measured, *self.unavailable))
+        for name in self.measured:
+            require(families[name] == ("partial" if measured else "unavailable"))
+        for name in self.unavailable:
+            require(families[name] == "unavailable")
+
+    def group(self, value):
+        group = fields(value, (*self.measured, *self.unavailable))
+        require(all(group[name] is None for name in self.unavailable))
+        call_shapes = self.calls(group["functions"], "functions") + self.calls(group["methods"], "methods")
+        require(call_shapes <= self.limits["call_shapes"])
+        self.symbols(group["symbols"])
+        self.class_names(group["class_name_resolution"])
+        for count in fields(group["syntax"], self.rules["syntax"]).values():
+            self.count(count)
+        self.grouped_attributes(group["grouped_attributes"])
+        self.array_offsets(group["array_offsets"])
+        keywords = fields(group["keyword_matches"], (), self.rules["keyword_candidates"])
+        for contexts in keywords.values():
+            matches = fields(contexts, (), self.rules["keyword_contexts"])
+            require(matches)
+            for count in matches.values():
+                self.count(count, positive=True)
+
+    def calls(self, value, family):
+        signatures = self.rules[family]
+        rows = fields(value, (), signatures)
+        shapes = 0
+        for name, raw_entry in rows.items():
+            entry = fields(raw_entry, ("calls", "other_uses"))
+            uses = fields(entry["other_uses"], (), ("first_class_callable",))
+            for count in uses.values():
+                self.count(count, positive=True)
+            calls = sequence(entry["calls"], self.limits["call_shapes"])
+            require(calls or uses)
+            shapes += len(calls) + len(uses)
+            require(shapes <= self.limits["call_shapes"])
+            signature = signatures[name] or []
+            selectors = self.rules["function_selectors"].get(name, {}) if family == "functions" else {}
+            keys = ("count", "resolution", "arguments", "result_use")
+            if family == "methods":
+                keys += ("receiver",)
+            seen = set()
+            for raw_call in calls:
+                call = fields(raw_call, keys)
+                self.count(call["count"], positive=True)
+                require(call["resolution"] == "confirmed")
+                choice(call["result_use"], self.vocabulary["result_uses"])
+                if family == "methods":
+                    require(call["receiver"] == name.split("::", 1)[0])
+                self.arguments(call["arguments"], signature, selectors)
+                self.add_tuple(seen, call)
+        return shapes
+
+    def arguments(self, value, signature, selectors):
+        arguments = sequence(value, self.limits["call_arguments"])
+        variadic = bool(signature and signature[-1]["variadic"])
+        fixed = len(signature) - variadic
+        require(len(arguments) >= fixed if variadic else len(arguments) == fixed)
+        for position, raw_argument in enumerate(arguments):
+            argument = fields(raw_argument, ("parameter", "form"),
+                              ("types", "traits", "expression", "public_selector", "variadic_index"))
+            form = choice(argument["form"], self.vocabulary["argument_forms"])
+            parameter = signature[min(position, fixed)] if variadic else signature[position]
+            require(argument["parameter"] == parameter["name"])
+            if form == "omitted":
+                require(position < fixed and parameter["optional"])
+                fields(argument, ("parameter", "form"))
+                continue
+            required = ("parameter", "form", "types", "traits", "expression")
+            if position >= fixed:
+                required += ("variadic_index",)
+                require(type(argument.get("variadic_index")) is int
+                        and argument["variadic_index"] == position - fixed and form == "positional")
+            fields(argument, required, ("public_selector",))
+            traits = {key: argument[key] for key in ("types", "traits", "expression")}
+            require(traits in self.vocabulary["argument_values"])
+            if "public_selector" in argument:
+                choice(argument["public_selector"], selectors.get(parameter["name"], ()))
+                require(traits == {"types": ["string"], "traits": ["multiple_bytes"], "expression": "literal"})
+
+    def symbols(self, value):
+        families = fields(value, self.rules["symbols"])
+        total = 0
+        for family, observations in families.items():
+            for uses in fields(observations, (), self.rules["symbols"][family]).values():
+                counts = fields(uses, (), self.vocabulary["symbol_uses"])
+                require(counts)
+                total += len(counts)
+                require(total <= self.limits["symbol_uses"])
+                for count in counts.values():
+                    self.count(count, positive=True)
+
+    def class_names(self, value):
+        seen = set()
+        forms = len(self.vocabulary["class_name_forms"]) - 1
+        imports = len(self.vocabulary["class_imports"]) - 1
+        resolutions = len(self.vocabulary["class_resolutions"]) - 1
+        other_operands = len(self.vocabulary["class_operands"]) - 1
+        for row in sequence(value, (forms + imports) * resolutions + other_operands):
+            fields(row, ("count", "operand", "name_form", "import_match", "resolution"))
+            self.count(row["count"], positive=True)
+            for key, domain in (("operand", "class_operands"), ("name_form", "class_name_forms"),
+                                ("import_match", "class_imports"), ("resolution", "class_resolutions")):
+                choice(row[key], self.vocabulary[domain])
+            form, match, resolution = row["name_form"], row["import_match"], row["resolution"]
+            if row["operand"] == "name":
+                require(form != "not_applicable" and resolution != "unknown")
+                require(match == "none" or (match, form) in (("class", "unqualified"), ("prefix", "qualified")))
+            else:
+                require((form, match, resolution) == ("not_applicable", "none", "unknown"))
+            self.add_tuple(seen, row)
+
+    def grouped_attributes(self, value):
+        seen = set()
+        targets = self.vocabulary["attribute_targets"]
+        for row in sequence(value, len(targets) * len(self.buckets)):
+            fields(row, ("count", "target", "declarations"))
+            self.count(row["count"], positive=True)
+            choice(row["target"], targets)
+            choice(row["declarations"], self.buckets - {"0", "1"})
+            self.add_tuple(seen, row)
+
+    def array_offsets(self, value):
+        seen = set()
+        operations, types = self.vocabulary["offset_operations"], self.vocabulary["offset_types"]
+        for row in sequence(value, len(operations) * len(types) ** 2):
+            fields(row, ("count", "operation", "container_types", "key_types"))
+            self.count(row["count"], positive=True)
+            choice(row["operation"], operations)
+            for key in ("container_types", "key_types"):
+                variants = sequence(row[key], 1)
+                require(len(variants) == 1)
+                choice(variants[0], types)
+            self.add_tuple(seen, row)
+
+    @staticmethod
+    def add_tuple(seen, row):
+        key = json.dumps({k: v for k, v in row.items() if k != "count"}, sort_keys=True)
+        require(key not in seen)
+        seen.add(key)

@@ -294,63 +294,69 @@ static int census_compare_calls(Bucket *left, Bucket *right)
 		ZSTR_VAL(right->key), ZSTR_LEN(right->key));
 }
 
+static const char *const census_argument_forms[] = {
+	[CENSUS_ARG_OMITTED] = "omitted",
+	[CENSUS_ARG_POSITIONAL] = "positional",
+	[CENSUS_ARG_NAMED] = "named",
+};
+static const struct {
+	const char *type;
+	const char *trait;
+	const char *expression;
+} census_argument_values[] = {
+	[CENSUS_VALUE_UNKNOWN] = {"unknown", NULL, "unknown"},
+	[CENSUS_VALUE_STRING_EMPTY] = {"string", "zero_bytes", "literal"},
+	[CENSUS_VALUE_STRING_ONE_BYTE] = {"string", "one_byte", "literal"},
+	[CENSUS_VALUE_STRING_MULTIPLE_BYTES] = {"string", "multiple_bytes", "literal"},
+	[CENSUS_VALUE_FALSE] = {"bool", "false", "literal"},
+	[CENSUS_VALUE_TRUE] = {"bool", "true", "literal"},
+	[CENSUS_VALUE_CLASS_NAME] = {"string", NULL, "class_constant"},
+	[CENSUS_VALUE_NULL] = {"null", "null", "literal"},
+	[CENSUS_VALUE_NEGATIVE_INT] = {"int", "integer_negative", "literal"},
+	[CENSUS_VALUE_ZERO_INT] = {"int", "integer_zero", "literal"},
+	[CENSUS_VALUE_SMALL_POSITIVE_INT] = {"int", "integer_1_255", "literal"},
+	[CENSUS_VALUE_LARGE_POSITIVE_INT] = {"int", "integer_above_255", "literal"},
+	[CENSUS_VALUE_FLOAT] = {"float", NULL, "literal"},
+	[CENSUS_VALUE_ARRAY] = {"array", NULL, "array"},
+	[CENSUS_VALUE_VARIABLE] = {"unknown", NULL, "variable"},
+	[CENSUS_VALUE_CONSTANT] = {"unknown", NULL, "constant"},
+	[CENSUS_VALUE_CALL] = {"unknown", NULL, "call"},
+	[CENSUS_VALUE_PROPERTY] = {"unknown", NULL, "property"},
+	[CENSUS_VALUE_CLOSURE] = {"object", "closure", "closure"},
+	[CENSUS_VALUE_NEW] = {"object", NULL, "new"},
+	[CENSUS_VALUE_CAST_NULL] = {"null", NULL, "operator"},
+	[CENSUS_VALUE_CAST_BOOL] = {"bool", NULL, "operator"},
+	[CENSUS_VALUE_CAST_INT] = {"int", NULL, "operator"},
+	[CENSUS_VALUE_CAST_FLOAT] = {"float", NULL, "operator"},
+	[CENSUS_VALUE_CAST_STRING] = {"string", NULL, "operator"},
+	[CENSUS_VALUE_CAST_ARRAY] = {"array", NULL, "operator"},
+	[CENSUS_VALUE_CAST_OBJECT] = {"object", NULL, "operator"},
+};
+
+static void census_add_argument_value(zval *argument, unsigned int value)
+{
+	zval types, traits;
+	array_init(&types);
+	array_init(&traits);
+	add_next_index_string(&types, census_argument_values[value].type);
+	if (census_argument_values[value].trait) {
+		add_next_index_string(&traits, census_argument_values[value].trait);
+	}
+	add_assoc_zval(argument, "types", &types);
+	add_assoc_zval(argument, "traits", &traits);
+	add_assoc_string(argument, "expression", census_argument_values[value].expression);
+}
+
 static void census_report_argument(zval *argument, census_call_argument fact, const char *name)
 {
-	static const char *const forms[] = {
-		[CENSUS_ARG_OMITTED] = "omitted",
-		[CENSUS_ARG_POSITIONAL] = "positional",
-		[CENSUS_ARG_NAMED] = "named",
-	};
-	static const struct {
-		const char *type;
-		const char *trait;
-		const char *expression;
-	} values[] = {
-		[CENSUS_VALUE_UNKNOWN] = {"unknown", NULL, "unknown"},
-		[CENSUS_VALUE_STRING_EMPTY] = {"string", "zero_bytes", "literal"},
-		[CENSUS_VALUE_STRING_ONE_BYTE] = {"string", "one_byte", "literal"},
-		[CENSUS_VALUE_STRING_MULTIPLE_BYTES] = {"string", "multiple_bytes", "literal"},
-		[CENSUS_VALUE_FALSE] = {"bool", "false", "literal"},
-		[CENSUS_VALUE_TRUE] = {"bool", "true", "literal"},
-		[CENSUS_VALUE_CLASS_NAME] = {"string", NULL, "class_constant"},
-		[CENSUS_VALUE_NULL] = {"null", "null", "literal"},
-		[CENSUS_VALUE_NEGATIVE_INT] = {"int", "integer_negative", "literal"},
-		[CENSUS_VALUE_ZERO_INT] = {"int", "integer_zero", "literal"},
-		[CENSUS_VALUE_SMALL_POSITIVE_INT] = {"int", "integer_1_255", "literal"},
-		[CENSUS_VALUE_LARGE_POSITIVE_INT] = {"int", "integer_above_255", "literal"},
-		[CENSUS_VALUE_FLOAT] = {"float", NULL, "literal"},
-		[CENSUS_VALUE_ARRAY] = {"array", NULL, "array"},
-		[CENSUS_VALUE_VARIABLE] = {"unknown", NULL, "variable"},
-		[CENSUS_VALUE_CONSTANT] = {"unknown", NULL, "constant"},
-		[CENSUS_VALUE_CALL] = {"unknown", NULL, "call"},
-		[CENSUS_VALUE_PROPERTY] = {"unknown", NULL, "property"},
-		[CENSUS_VALUE_CLOSURE] = {"object", "closure", "closure"},
-		[CENSUS_VALUE_NEW] = {"object", NULL, "new"},
-		[CENSUS_VALUE_CAST_NULL] = {"null", NULL, "operator"},
-		[CENSUS_VALUE_CAST_BOOL] = {"bool", NULL, "operator"},
-		[CENSUS_VALUE_CAST_INT] = {"int", NULL, "operator"},
-		[CENSUS_VALUE_CAST_FLOAT] = {"float", NULL, "operator"},
-		[CENSUS_VALUE_CAST_STRING] = {"string", NULL, "operator"},
-		[CENSUS_VALUE_CAST_ARRAY] = {"array", NULL, "operator"},
-		[CENSUS_VALUE_CAST_OBJECT] = {"object", NULL, "operator"},
-	};
 	array_init(argument);
 	add_assoc_string(argument, "parameter", name);
-	add_assoc_string(argument, "form", forms[fact.form]);
+	add_assoc_string(argument, "form", census_argument_forms[fact.form]);
 	if (fact.form == CENSUS_ARG_OMITTED) {
 		return;
 	}
 
-	zval types, traits;
-	array_init(&types);
-	array_init(&traits);
-	add_next_index_string(&types, values[fact.value].type);
-	if (values[fact.value].trait) {
-		add_next_index_string(&traits, values[fact.value].trait);
-	}
-	add_assoc_zval(argument, "types", &types);
-	add_assoc_zval(argument, "traits", &traits);
-	add_assoc_string(argument, "expression", values[fact.value].expression);
+	census_add_argument_value(argument, fact.value);
 	if (fact.filter != CENSUS_FILTER_NONE) {
 		add_assoc_string(argument, "public_selector", php_cli_census_filter_name(fact.filter));
 	}
@@ -372,14 +378,15 @@ static zval *census_call_entry(zval *calls_by_name, const char *name, size_t len
 	return zend_hash_str_add_new(Z_ARRVAL_P(calls_by_name), name, length, &value);
 }
 
+static const char *const census_result_uses[] = {
+	[CENSUS_RESULT_UNKNOWN] = "unknown",
+	[CENSUS_RESULT_IGNORED] = "ignored",
+	[CENSUS_RESULT_ASSIGNED] = "assigned",
+	[CENSUS_RESULT_RETURNED] = "returned",
+};
+
 static void census_report_calls(zval *functions, zval *methods, const census_source_facts *facts)
 {
-	static const char *const result_uses[] = {
-		[CENSUS_RESULT_UNKNOWN] = "unknown",
-		[CENSUS_RESULT_IGNORED] = "ignored",
-		[CENSUS_RESULT_ASSIGNED] = "assigned",
-		[CENSUS_RESULT_RETURNED] = "returned",
-	};
 	array_init(functions);
 	array_init(methods);
 
@@ -428,7 +435,7 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		add_assoc_string(&row, "count", php_cli_census_bucket(Z_LVAL_P(count)));
 		add_assoc_string(&row, "resolution", "confirmed");
 		add_assoc_zval(&row, "arguments", &arguments);
-		add_assoc_string(&row, "result_use", result_uses[result_use]);
+		add_assoc_string(&row, "result_use", census_result_uses[result_use]);
 		if (receiver) {
 			add_assoc_str(&row, "receiver", zend_string_copy(receiver->name));
 		}
@@ -502,32 +509,34 @@ static void census_report_keywords(zval *matches, const census_source_facts *fac
 	}
 }
 
+static const char *const census_name_operands[] = {
+	[CENSUS_OPERAND_NAME] = "name",
+	[CENSUS_OPERAND_SELF] = "self",
+	[CENSUS_OPERAND_PARENT] = "parent",
+	[CENSUS_OPERAND_STATIC] = "static",
+	[CENSUS_OPERAND_OBJECT_EXPRESSION] = "object_expression",
+};
+static const char *const census_name_forms[] = {
+	[CENSUS_NAME_NOT_APPLICABLE] = "not_applicable",
+	[CENSUS_NAME_UNQUALIFIED] = "unqualified",
+	[CENSUS_NAME_QUALIFIED] = "qualified",
+	[CENSUS_NAME_FULLY_QUALIFIED] = "fully_qualified",
+	[CENSUS_NAME_RELATIVE] = "relative",
+};
+static const char *const census_name_imports[] = {
+	[CENSUS_IMPORT_NONE] = "none",
+	[CENSUS_IMPORT_CLASS] = "class",
+	[CENSUS_IMPORT_PREFIX] = "prefix",
+};
+static const char *const census_name_resolutions[] = {
+	[CENSUS_CLASS_NAME_UNRESOLVED] = "ambiguous",
+	[CENSUS_CLASS_NAME_KNOWN_CLASS] = "known_class",
+	[CENSUS_CLASS_NAME_KNOWN_NAMESPACE] = "known_namespace_prefix",
+	[CENSUS_CLASS_NAME_STATES] = "unknown",
+};
+
 static void census_report_class_names(zval *rows, const census_source_facts *facts)
 {
-	static const char *const operands[] = {
-		[CENSUS_OPERAND_NAME] = "name",
-		[CENSUS_OPERAND_SELF] = "self",
-		[CENSUS_OPERAND_PARENT] = "parent",
-		[CENSUS_OPERAND_STATIC] = "static",
-		[CENSUS_OPERAND_OBJECT_EXPRESSION] = "object_expression",
-	};
-	static const char *const names[] = {
-		[CENSUS_NAME_NOT_APPLICABLE] = "not_applicable",
-		[CENSUS_NAME_UNQUALIFIED] = "unqualified",
-		[CENSUS_NAME_QUALIFIED] = "qualified",
-		[CENSUS_NAME_FULLY_QUALIFIED] = "fully_qualified",
-		[CENSUS_NAME_RELATIVE] = "relative",
-	};
-	static const char *const imports[] = {
-		[CENSUS_IMPORT_NONE] = "none",
-		[CENSUS_IMPORT_CLASS] = "class",
-		[CENSUS_IMPORT_PREFIX] = "prefix",
-	};
-	static const char *const resolutions[] = {
-		[CENSUS_CLASS_NAME_UNRESOLVED] = "ambiguous",
-		[CENSUS_CLASS_NAME_KNOWN_CLASS] = "known_class",
-		[CENSUS_CLASS_NAME_KNOWN_NAMESPACE] = "known_namespace_prefix",
-	};
 	array_init(rows);
 	for (unsigned int operand = 0; operand < CENSUS_OPERAND_COUNT; operand++) {
 		for (unsigned int form = 0; form < CENSUS_NAME_FORM_COUNT; form++) {
@@ -540,10 +549,11 @@ static void census_report_class_names(zval *rows, const census_source_facts *fac
 					zval row;
 					array_init(&row);
 					add_assoc_string(&row, "count", php_cli_census_bucket(counts[state]));
-					add_assoc_string(&row, "operand", operands[operand]);
-					add_assoc_string(&row, "name_form", names[form]);
-					add_assoc_string(&row, "import_match", imports[import]);
-					add_assoc_string(&row, "resolution", operand == CENSUS_OPERAND_NAME ? resolutions[state] : "unknown");
+					add_assoc_string(&row, "operand", census_name_operands[operand]);
+					add_assoc_string(&row, "name_form", census_name_forms[form]);
+					add_assoc_string(&row, "import_match", census_name_imports[import]);
+					add_assoc_string(&row, "resolution", census_name_resolutions[
+						operand == CENSUS_OPERAND_NAME ? state : CENSUS_CLASS_NAME_STATES]);
 					add_next_index_zval(rows, &row);
 				}
 			}
@@ -551,13 +561,13 @@ static void census_report_class_names(zval *rows, const census_source_facts *fac
 	}
 }
 
+static const char *const census_attribute_targets[CENSUS_GROUPED_TARGETS] = {
+	[CENSUS_GROUPED_PROPERTY] = "property",
+	[CENSUS_GROUPED_CLASS_CONSTANT] = "class_constant",
+};
+
 static void census_report_grouped_attributes(zval *rows, const census_source_facts *facts)
 {
-	static const char *const targets[CENSUS_GROUPED_TARGETS] = {
-		[CENSUS_GROUPED_PROPERTY] = "property",
-		[CENSUS_GROUPED_CLASS_CONSTANT] = "class_constant",
-	};
-
 	array_init(rows);
 	for (size_t target = 0; target < CENSUS_GROUPED_TARGETS; target++) {
 		for (size_t bucket = 0; bucket < CENSUS_BUCKET_COUNT; bucket++) {
@@ -568,34 +578,34 @@ static void census_report_grouped_attributes(zval *rows, const census_source_fac
 			zval row;
 			array_init(&row);
 			add_assoc_string(&row, "count", php_cli_census_bucket(count));
-			add_assoc_string(&row, "target", targets[target]);
+			add_assoc_string(&row, "target", census_attribute_targets[target]);
 			add_assoc_string(&row, "declarations", php_cli_census_bucket_labels[bucket]);
 			add_next_index_zval(rows, &row);
 		}
 	}
 }
 
+static const char *const census_offset_operations[CENSUS_OFFSET_OPERATIONS] = {
+	[CENSUS_OFFSET_READ] = "read",
+	[CENSUS_OFFSET_WRITE] = "write",
+	[CENSUS_OFFSET_ISSET] = "isset",
+	[CENSUS_OFFSET_UNSET] = "unset",
+	[CENSUS_OFFSET_REFERENCE] = "reference",
+	[CENSUS_OFFSET_KEY_EXISTS] = "array_key_exists",
+};
+static const char *const census_offset_types[CENSUS_OFFSET_TYPES] = {
+	[CENSUS_TYPE_UNKNOWN] = "unknown",
+	[CENSUS_TYPE_NULL] = "null",
+	[CENSUS_TYPE_BOOL] = "bool",
+	[CENSUS_TYPE_INT] = "int",
+	[CENSUS_TYPE_FLOAT] = "float",
+	[CENSUS_TYPE_STRING] = "string",
+	[CENSUS_TYPE_ARRAY] = "array",
+	[CENSUS_TYPE_OBJECT] = "object",
+};
+
 static void census_report_array_offsets(zval *rows, const census_source_facts *facts)
 {
-	static const char *const operations[CENSUS_OFFSET_OPERATIONS] = {
-		[CENSUS_OFFSET_READ] = "read",
-		[CENSUS_OFFSET_WRITE] = "write",
-		[CENSUS_OFFSET_ISSET] = "isset",
-		[CENSUS_OFFSET_UNSET] = "unset",
-		[CENSUS_OFFSET_REFERENCE] = "reference",
-		[CENSUS_OFFSET_KEY_EXISTS] = "array_key_exists",
-	};
-	static const char *const types[CENSUS_OFFSET_TYPES] = {
-		[CENSUS_TYPE_UNKNOWN] = "unknown",
-		[CENSUS_TYPE_NULL] = "null",
-		[CENSUS_TYPE_BOOL] = "bool",
-		[CENSUS_TYPE_INT] = "int",
-		[CENSUS_TYPE_FLOAT] = "float",
-		[CENSUS_TYPE_STRING] = "string",
-		[CENSUS_TYPE_ARRAY] = "array",
-		[CENSUS_TYPE_OBJECT] = "object",
-	};
-
 	array_init(rows);
 	for (size_t op = 0; op < CENSUS_OFFSET_OPERATIONS; op++) {
 		for (size_t container = 0; container < CENSUS_OFFSET_TYPES; container++) {
@@ -608,11 +618,11 @@ static void census_report_array_offsets(zval *rows, const census_source_facts *f
 				array_init(&row);
 				array_init(&container_types);
 				array_init(&key_types);
-				add_next_index_string(&container_types, types[container]);
-				add_next_index_string(&key_types, types[key]);
+				add_next_index_string(&container_types, census_offset_types[container]);
+				add_next_index_string(&key_types, census_offset_types[key]);
 				add_assoc_zval(&row, "container_types", &container_types);
 				add_assoc_zval(&row, "key_types", &key_types);
-				add_assoc_string(&row, "operation", operations[op]);
+				add_assoc_string(&row, "operation", census_offset_operations[op]);
 				add_assoc_string(&row, "count", php_cli_census_bucket(count));
 				add_next_index_zval(rows, &row);
 			}
@@ -620,18 +630,74 @@ static void census_report_array_offsets(zval *rows, const census_source_facts *f
 	}
 }
 
+static const char *const census_unavailable_families[] = {
+	"architecture", "increments", "constant_redeclarations", "guards",
+};
+static const char *const census_measured_families[] = {
+	"functions", "methods", "symbols", "class_name_resolution", "syntax",
+	"grouped_attributes", "array_offsets", "keyword_matches",
+};
+
+static void census_add_names(zval *target, const char *key, const char *const *names, size_t count)
+{
+	zval values;
+	array_init_size(&values, count);
+	for (size_t i = 0; i < count; i++) {
+		add_next_index_string(&values, names[i]);
+	}
+	add_assoc_zval(target, key, &values);
+}
+
+void php_cli_census_report_rules(zval *report)
+{
+	zval vocabulary, limits, arguments, environment, ini;
+	array_init(&vocabulary);
+#define CENSUS_ADD_NAMES(key, table) census_add_names(&vocabulary, key, table, sizeof(table) / sizeof(table[0]))
+	CENSUS_ADD_NAMES("buckets", php_cli_census_bucket_labels);
+	CENSUS_ADD_NAMES("symbol_uses", php_cli_census_symbol_uses);
+	CENSUS_ADD_NAMES("argument_forms", census_argument_forms);
+	CENSUS_ADD_NAMES("result_uses", census_result_uses);
+	CENSUS_ADD_NAMES("class_operands", census_name_operands);
+	CENSUS_ADD_NAMES("class_name_forms", census_name_forms);
+	CENSUS_ADD_NAMES("class_imports", census_name_imports);
+	CENSUS_ADD_NAMES("class_resolutions", census_name_resolutions);
+	CENSUS_ADD_NAMES("attribute_targets", census_attribute_targets);
+	CENSUS_ADD_NAMES("offset_operations", census_offset_operations);
+	CENSUS_ADD_NAMES("offset_types", census_offset_types);
+	CENSUS_ADD_NAMES("measured_families", census_measured_families);
+	CENSUS_ADD_NAMES("unavailable_families", census_unavailable_families);
+#undef CENSUS_ADD_NAMES
+	array_init(&arguments);
+	for (size_t i = 0; i < sizeof(census_argument_values) / sizeof(census_argument_values[0]); i++) {
+		zval value;
+		array_init(&value);
+		census_add_argument_value(&value, i);
+		add_next_index_zval(&arguments, &value);
+	}
+	add_assoc_zval(&vocabulary, "argument_values", &arguments);
+	php_cli_census_environment(&environment, NULL);
+	add_assoc_zval(&vocabulary, "environment", &environment);
+	php_cli_census_ini_domains(&ini);
+	add_assoc_zval(&vocabulary, "ini_domains", &ini);
+	add_assoc_zval(report, "report_vocabulary", &vocabulary);
+
+	array_init(&limits);
+	add_assoc_long(&limits, "report_bytes", CENSUS_MAX_SNAPSHOT_BYTES);
+	add_assoc_long(&limits, "call_arguments", CENSUS_MAX_CALL_ARGUMENTS);
+	add_assoc_long(&limits, "call_shapes", CENSUS_MAX_CALL_SHAPES);
+	add_assoc_long(&limits, "symbol_uses", CENSUS_MAX_SYMBOL_USES);
+	add_assoc_zval(report, "report_limits", &limits);
+}
+
 static void census_report_group(zval *group, const census_scan *scan, zval *data)
 {
-	static const char *const unavailable[] = {
-		"architecture",
-		"increments", "constant_redeclarations", "guards",
-	};
 	zval families;
 	array_init(&families);
-	for (size_t i = 0; i < sizeof(unavailable) / sizeof(unavailable[0]); i++) {
-		add_assoc_string(&families, unavailable[i], "unavailable");
+	for (size_t i = 0; i < sizeof(census_unavailable_families) / sizeof(census_unavailable_families[0]); i++) {
+		const char *family = census_unavailable_families[i];
+		add_assoc_string(&families, family, "unavailable");
 		if (scan) {
-			add_assoc_null(data, unavailable[i]);
+			add_assoc_null(data, family);
 		}
 	}
 
@@ -676,14 +742,9 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 		add_assoc_null(group, "files_skipped");
 		add_assoc_null(group, "unresolved_calls");
 	}
-	add_assoc_string(&families, "functions", scan ? "partial" : "unavailable");
-	add_assoc_string(&families, "methods", scan ? "partial" : "unavailable");
-	add_assoc_string(&families, "symbols", scan ? "partial" : "unavailable");
-	add_assoc_string(&families, "class_name_resolution", scan ? "partial" : "unavailable");
-	add_assoc_string(&families, "syntax", scan ? "partial" : "unavailable");
-	add_assoc_string(&families, "grouped_attributes", scan ? "partial" : "unavailable");
-	add_assoc_string(&families, "array_offsets", scan ? "partial" : "unavailable");
-	add_assoc_string(&families, "keyword_matches", scan ? "partial" : "unavailable");
+	for (size_t i = 0; i < sizeof(census_measured_families) / sizeof(census_measured_families[0]); i++) {
+		add_assoc_string(&families, census_measured_families[i], scan ? "partial" : "unavailable");
+	}
 	add_assoc_zval(group, "families", &families);
 }
 

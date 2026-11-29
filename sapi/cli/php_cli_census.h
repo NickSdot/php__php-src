@@ -15,6 +15,9 @@
 
 enum {
 	CENSUS_MAX_CALL_ARGUMENTS = 64,
+	CENSUS_MAX_CALL_SHAPES = 1024,
+	CENSUS_MAX_SYMBOL_USES = 4096,
+	CENSUS_MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024,
 };
 
 enum {
@@ -351,6 +354,8 @@ zend_string *php_cli_census_member_name(const zend_class_entry *ce, const zend_s
 extern const char *const php_cli_census_symbol_families[CENSUS_SYMBOL_FAMILY_COUNT];
 extern const char *const php_cli_census_symbol_uses[CENSUS_SYMBOL_USE_COUNT];
 void php_cli_census_api_rules(zval *report);
+void php_cli_census_report_rules(zval *report);
+void php_cli_census_ini_domains(zval *domains);
 extern const char *const php_cli_census_syntax_names[CENSUS_SYNTAX_COUNT];
 extern const char *const php_cli_census_keywords[CENSUS_KEYWORD_COUNT];
 extern const char *const php_cli_census_keyword_contexts[CENSUS_KEYWORD_CONTEXT_COUNT][CENSUS_KEYWORD_CASE_COUNT];

@@ -168,6 +168,37 @@ One warm run per tree on macOS arm64 gave these measurements.
 | Application source | 0.151 s | 30.4 MiB | 40,855 | 2,867 |
 | Application and installed dependencies | 2.511 s | 36.5 MiB | 1,301,489 | 35,800 |
 
+## Reference submission receiver
+
+The receiver in `scripts/dev/census` uses Python's standard library and a
+private SQLite database for local protocol tests. Its trusted rules come
+from `php --census --build-rules`. The native emitter exports the same
+argument value categories, INI value domains, limits and public registries
+that it uses to build reports. Admission checks the closed report shape in
+both source groups, including selector and parameter bindings, duplicate
+JSON keys and repeated fact tuples.
+
+Authenticated preflight derives the deduplication ID from the native 256-bit
+token. The UTC month and 90-second lease come from the receiver. A write
+transaction checks the lease and commits the first valid report with its
+receipt under the unique monthly key. The next preflight can recover that
+receipt after a lost response or receiver restart. Accepted reports and
+receipts are retained. Expired leases are removed during preflight. SQLite
+stores only monthly keys, lease state, receipts and sanitized reports.
+
+The reference admission limits are 4 MiB of decoded JSON, 1 MiB of gzip
+input, 32 levels of nesting and a structural token limit. The Python test
+suite drives the receiver directly with synthetic native snapshots.
+
+```sh
+python3 -B scripts/dev/census/test_receiver.py "$(phpbuild path php)"
+```
+
+All 12 receiver tests passed. They cover concurrent preflight and submission,
+1,000 retries, expiry during validation, month rollover, transaction rollback,
+response loss, private storage and malformed input. The pinned Laravel.io
+exports also passed the build-derived report contract in memory.
+
 ## Verification
 
 - The latest CLI run passed all 18 selected PHPTs on macOS arm64, including
@@ -209,6 +240,7 @@ One warm run per tree on macOS arm64 gave these measurements.
 Next are rules for optional extensions absent from the build, wider source
 and configuration coverage, and native platform coverage.
 The local proof uses POSIX APIs and has been tested on macOS. A wider
-public artifact catalogue, accepted receipts and submission remain open.
+public artifact catalogue, receiver transport and native receipt handling
+remain open.
 The collector covers the compiled grammar and its current bounded inference.
 A generated contract and the full 107-proposal coverage audit remain pending.
