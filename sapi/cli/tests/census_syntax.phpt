@@ -18,6 +18,9 @@ use Foo\{PrivateClassCanary, function privateImportedCanary, const PrivateConsta
 
 $casts = (BOOL) ( boolean ) ( float ) (Double) (string) (bINaRY) (integer) (int) 1;
 $noise = '(integer) (binary) return; new class';
+$literalBackticks = '`PrivateBacktickLiteralCanary`';
+$backtickExpression = `echo $value`;
+$shellFunction = \shell_exec('PrivateShellFunctionCanary');
 // (BOOLEAN) (DOUBLE) (BINARY)
 $value = new \stdClass;
 $value = new \stdClass();
@@ -79,7 +82,7 @@ foreach ([
     'namespace', 'use_class', 'use_function', 'use_const', 'short_array', 'array()',
     'list()', 'short_destructuring', 'foreach_list()', 'foreach_short_destructuring',
     'new_without_parentheses', 'new_with_parentheses', 'anonymous_class',
-    'case:', 'case;', 'default:', 'default;', 'try', 'finally', 'return_in_finally',
+    'case:', 'case;', 'default:', 'default;', 'backticks', 'try', 'finally', 'return_in_finally',
     'closure', 'arrow_function', 'reference_assignment', 'reference_parameter', 'reference_return',
     'named_argument', 'argument_unpack', 'first_class_callable', 'dynamic_function_call',
     'attribute', 'attribute_grouped_property', 'attribute_grouped_constant', 'property_hook',
@@ -132,6 +135,7 @@ case: 1
 case; 1
 default: 1
 default; 1
+backticks 1
 try 1
 finally 1
 return_in_finally 1

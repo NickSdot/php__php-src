@@ -85,6 +85,15 @@ Array-offset tuples record source access context and bounded container and
 key types, including confirmed `array_key_exists` calls. Unproven types and
 omitted append indices are unknown. No PHPDoc facts are reported yet.
 
+Increment and decrement tuples record the operand type and, for a literal
+string, its numeric or nonnumeric category. Type evidence comes from an
+adjacent simple assignment to the same variable in a statement list.
+The collector also handles a direct increment on the right of a simple
+assignment. Intervening statements, compound expressions and dynamic
+operands leave the operand type unknown. Both Laravel.io exports passed the
+updated receiver contract and retained unknown operand types for the
+application's increment and decrement observations.
+
 The generated keyword rules cover `let`, `is`, `in`, `out`, `inout`,
 `namespace`, `readonly` and `_`. The collector records declarations,
 namespace components, explicit and implicit import aliases, and confirmed
@@ -238,14 +247,22 @@ All eight transport tests passed in the regular and AddressSanitizer builds.
 They use disposable Unix sockets, home directories and synthetic PHP source.
 The public transport and logging review remains open.
 
+## Proposal audit
+
+The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
+observations and remaining limits. It records 38 verified source subsets,
+50 partial observations and 19 unavailable observations for this build.
+The public probes exercised 142 call targets, 27 symbol reads and 24 named
+argument shapes.
+
 ## Verification
 
-- The latest CLI run passed all 18 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 19 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
-  variable access contexts, stream selectors, consent
+  variable access contexts, stream selectors, increment tuples, consent
   changes, release switching, snapshot rotation, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 18 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 19 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
@@ -281,5 +298,6 @@ and configuration coverage, and native platform coverage.
 The local proof uses POSIX APIs and has been tested on macOS. A wider
 public artifact catalogue and the public transport and logging review
 remain open.
-The collector covers the compiled grammar and its current bounded inference.
-A generated contract and the full 107-proposal coverage audit remain pending.
+Architecture, constant redeclaration and guard facts remain unavailable.
+The proposal audit lists the current limits on receiver, callback and value
+provenance, and on effective configuration and build-provider observations.

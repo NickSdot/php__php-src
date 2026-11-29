@@ -16,6 +16,7 @@ display_errors = "stderr"
 error_log = "/private/PathCanary/php.log"
 auto_prepend_file = "/private/PathCanary/start.php"
 register_argc_argv = "${CENSUS_ENV_CANARY}"
+report_memleaks = off
 zend_extension = "/private/PathCanary/extension.so"
 private_ini_Canary = "PrivateValueCanary"
 
@@ -49,6 +50,10 @@ foreach ($ini as $name => $entry) {
 }
 var_dump($environment['unrecognized_ini_count']);
 
+file_put_contents($root . '/php.ini', "register_argc_argv=on\n");
+$environment = scanConfiguration($root);
+var_dump($environment['ini']['register_argc_argv']['value']);
+
 file_put_contents($root . '/php.ini', "memory_limit=128M\n[PrivateParseCanary\n");
 $environment = scanConfiguration($root);
 var_dump($environment['ini'], $environment['unrecognized_ini_count']);
@@ -76,7 +81,13 @@ memory_limit
 string(4) "128M"
 register_argc_argv
 NULL
+report_memleaks
+bool(false)
 string(3) "2-5"
+int(0)
+string(0) ""
+bool(true)
+bool(true)
 int(0)
 string(0) ""
 bool(true)

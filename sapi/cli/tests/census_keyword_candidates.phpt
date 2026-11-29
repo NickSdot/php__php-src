@@ -34,6 +34,10 @@ namespace PrivateNamespaceCanary\in\OUT {
     const _ = 1, OUT = 2;
 
     \class_alias(\stdClass::class, 'PrivateAliasNameCanary\\Is');
+    \class_alias(\stdClass::class, 'PrivateAliasNameCanary\\let');
+    \class_alias(\stdClass::class, 'PrivateAliasNameCanary\\in');
+    \class_alias(\stdClass::class, 'PrivateAliasNameCanary\\inout');
+    \class_alias(\stdClass::class, 'PrivateAliasNameCanary\\_');
     \class_alias(alias: __NAMESPACE__ . '\\out', class: \stdClass::class);
     \class_alias(\stdClass::class, $unknown);
     class_alias(\stdClass::class, 'let');
@@ -50,6 +54,11 @@ namespace PrivateImportsCanary {
     use PrivatePrefixCanary\PrivateTargetCanary as _;
     use const PrivatePrefixCanary\IN;
     use function PrivatePrefixCanary\readonly;
+}
+namespace PrivateDeclarationsCanary {
+    class _ {}
+    function _() {}
+    function readonly() {}
 }
 PHP);
 file_put_contents($root . '/parse_failure.php', '<?php class let {} function (');
@@ -71,13 +80,14 @@ $json = runCensus('export', $root);
 $report = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
 $matches = $report['application']['keyword_matches'];
 $expected = [
-    'let' => ['class_declaration' => '1', 'class_import_alias' => '1'],
+    'let' => ['class_alias' => '1', 'class_declaration' => '1', 'class_import_alias' => '1'],
     'is' => [
         'class_alias_case_variant' => '1',
         'function_declaration_case_variant' => '1',
         'function_import_alias_case_variant' => '1',
     ],
     'in' => [
+        'class_alias' => '1',
         'enum_case_declaration_case_variant' => '1',
         'constant_import_alias_case_variant' => '1',
         'namespace_component' => '1',
@@ -89,7 +99,7 @@ $expected = [
         'interface_declaration_case_variant' => '1',
         'namespace_component_case_variant' => '1',
     ],
-    'inout' => ['constant_import_alias' => '1', 'enum_declaration_case_variant' => '1'],
+    'inout' => ['class_alias' => '1', 'constant_import_alias' => '1', 'enum_declaration_case_variant' => '1'],
     'namespace' => [
         'class_constant_exact' => '1',
         'class_constant_case_variant' => '1',
@@ -98,8 +108,15 @@ $expected = [
         'enum_constant_exact' => '1',
         'method_declaration' => '1',
     ],
-    'readonly' => ['function_import_alias' => '1', 'method_declaration_case_variant' => '1'],
-    '_' => ['enum_constant_exact' => '1', 'class_import_alias' => '1', 'constant_declaration' => '1'],
+    'readonly' => ['function_declaration' => '1', 'function_import_alias' => '1', 'method_declaration_case_variant' => '1'],
+    '_' => [
+        'class_alias' => '1',
+        'enum_constant_exact' => '1',
+        'class_declaration' => '1',
+        'class_import_alias' => '1',
+        'constant_declaration' => '1',
+        'function_declaration' => '1',
+    ],
 ];
 if ($matches !== $expected) {
     var_export($matches);
