@@ -66,16 +66,18 @@ python3 -B scripts/dev/census/measure_export.py "$php_cli" \
 | Platform | Current evidence |
 | --- | --- |
 | macOS arm64 | Regular, AddressSanitizer and minimal CLI builds, a minimal Bzip2 variant, local Unix socket workflow and ordinary FastCGI requests |
-| Linux | Local scanning and transport code are present. Native verification of the `/proc/self/fd` socket path, `SO_PEERCRED`, the CLI suite and FPM is pending. The local Docker engine did not remain running during verification. |
+| Linux arm64 | Ubuntu 24.04.5 with Linux 6.8 exercised two CLI build profiles, the `/proc/self/fd` socket path and `SO_PEERCRED`, ordinary FastCGI requests, and the export read probe. |
 | Other POSIX | The local CLI uses POSIX APIs. Compilation and test execution remain unverified. The local transport is limited to macOS and Linux. |
 | Windows | The CLI excludes Census startup and the help entry. Census support would need native traversal, state, and permission handling followed by platform tests. |
 
 Run the following from the php-src source tree with an ordinary user and
 paths to binaries built from that tree. Use a build with CLI and FPM for
 the full probe. The optional second CLI can have a different configuration.
+The Linux verification built CLI, FPM and POSIX with `--disable-all`, then
+added `--with-libxml --enable-dom --with-bz2` for the second profile.
 
 ```sh
-TEST_PHP_EXECUTABLE="$php_cli" "$php_cli" run-tests.php -j1 \
+TEST_PHP_EXECUTABLE="$php_cli" "$php_cli" -n run-tests.php -q -j1 \
   sapi/cli/tests/census*.phpt sapi/cli/tests/003.phpt sapi/cli/tests/003-2.phpt
 python3 -B scripts/dev/census/test_receiver.py "$php_cli"
 python3 -B scripts/dev/census/test_transport.py "$php_cli" "$second_php_cli"

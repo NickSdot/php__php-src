@@ -365,7 +365,7 @@ directory. The CLI checks socket ownership and permissions and verifies the
 peer UID before sending authorization. The SQLite store and the socket share
 the private directory. The Unix-domain address is local to the OS account.
 The local transport is implemented for macOS and Linux and exercised on
-macOS. The default `local` mode and `off` run without a socket connection.
+both. The default `local` mode and `off` run without a socket connection.
 
 Preflight exchanges the protocol byte, operation byte, 32-byte token and
 64-byte hex deduplication ID. A submission appends the 64-byte hex lease, a
@@ -434,6 +434,18 @@ argument shapes.
   and the PHPT verified their joint option types through both stream APIs.
   The catalogue fixture exercised every approved PDO pair and DOM method
   form in that same build, which has neither DOM nor PDO registered.
+- An offline Ubuntu 24.04.5 arm64 guest with Linux 6.8 tested
+  `844d9f607d8` with GCC 13.3.0 and `CFLAGS='-O0 -g0'`. One build enabled
+  CLI, FPM and POSIX with `--disable-all`. The second also enabled libxml,
+  DOM and Bzip2. Each passed 28 of 29 PHPTs and all 14 receiver tests.
+  The namespaced function test skipped in both builds because SimpleXML was
+  disabled. It also requires DOM, which was present in the second build.
+  The public probes checked 93 call targets, 8 or 11 symbol reads and 17
+  named argument shapes. One receiver accepted both builds in the eight-test
+  socket suite.
+  The FPM binary had no Census symbols and served 40 requests without
+  creating state. The read probe counted exactly 21 bytes for the control
+  fixture on Linux.
 - A scratch Composer install with plugins and scripts disabled produced
   the expected public archive. Census reported `verified_public`. Appending
   one byte to a package file changed the result to `locally_measured` and
@@ -459,9 +471,10 @@ argument shapes.
 
 ## Remaining work
 
-Native Linux and other POSIX execution remain unverified. The proposal audit
-lists the current limits on receiver, callback and value provenance, and on
-effective configuration and build-provider observations. Catalogue coverage
-is limited to the verified public artifact and the listed historical
-symbols. Public transport, operational logging and data retention policy
-remain release decisions.
+Native Linux testing has covered arm64. Linux on other CPU architectures
+and other POSIX systems remain unverified. The proposal audit lists the
+current limits on receiver, callback and value provenance, and on effective
+configuration and build-provider observations. Catalogue coverage is limited
+to the verified public artifact and the listed historical symbols. Public
+transport, operational logging and data retention policy remain release
+decisions.
