@@ -353,11 +353,13 @@ suite drives the receiver directly with synthetic native snapshots.
 python3 -B scripts/dev/census/test_receiver.py "$(phpbuild path php)"
 ```
 
-All 14 receiver tests passed. They cover concurrent preflight and submission,
+All 18 receiver tests passed. They cover concurrent preflight and submission,
 1,000 retries, expiry during validation, month rollover, transaction rollback,
-response loss, private storage, malformed input and multiple build contracts.
-The pinned Laravel.io exports also passed the build-derived report contract
-in memory.
+response loss, private storage, malformed input, multiple build contracts,
+and operator retention. Payload erasure preserves active receipts. Closed
+month pruning advances a transactional bound that protects deduplication
+after clock rollback. The pinned Laravel.io exports also passed the
+build-derived report contract in memory.
 
 ## Native local submission
 
@@ -417,6 +419,14 @@ With HTTPS submission configured, FPM on both platforms and shared embed
 on macOS showed no libcurl linkage in the minimal builds. Each FPM probe
 passed 40 requests without Census state.
 [HTTPS proof](docs/census/RELEASE_REVIEW.md#optional-https-client)
+
+The ASGI receiver admits the same binary frames through a fixed HTTPS path.
+In the seven-test ingress suite, the native macOS CLI recovered its original
+receipt after receiver restart and after operator payload erasure. The
+loopback Uvicorn 0.55.0 launcher emitted no request logs, and the SQLite
+database omitted the source canaries, raw token and client address. The
+suite also exercised bounded frames, concurrent admission, cancellation and
+request deadlines. [Receiver and retention commands](docs/census/RELEASE_REVIEW.md#https-receiver)
 
 ## Proposal audit
 

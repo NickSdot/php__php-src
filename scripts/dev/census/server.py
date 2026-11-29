@@ -15,7 +15,7 @@ import threading
 import time
 
 from contract import InvalidReport
-from receiver import HEX_ID, LEASE_SECONDS, TOKEN_BYTES, InvalidRequest, Receiver, authenticate
+from receiver import HEX_ID, LEASE_SECONDS, TOKEN_BYTES, InvalidRequest, Receiver, ReceiverUnavailable, authenticate
 
 
 SOCKET_NAME = "receiver.sock"
@@ -83,7 +83,7 @@ def handle(receiver, peer):
     deadline = time.monotonic() + 3
     try:
         response = process_frame(receiver, lambda length: read_exact(peer, length, deadline))
-    except (EOFError, OSError, UnicodeError, InvalidRequest, InvalidReport, sqlite3.Error):
+    except (EOFError, OSError, UnicodeError, InvalidRequest, InvalidReport, ReceiverUnavailable, sqlite3.Error):
         response = bytes(REPLY_BYTES)
     try:
         peer.settimeout(1)
@@ -140,6 +140,12 @@ def serve(listener, receiver, stopped):
             handle(receiver, peer)
 
 
+def configured_receiver(directory, binaries):
+    rules = [json.loads(subprocess.check_output([path.resolve(strict=True), "--census", "--build-rules"]))
+             for path in binaries]
+    return Receiver(directory, rules)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--php", type=Path, action="append", required=True,
@@ -147,9 +153,7 @@ def main():
     parser.add_argument("--state-directory", type=Path, required=True, help="Private Census state directory")
     args = parser.parse_args()
 
-    rules = [json.loads(subprocess.check_output([path.resolve(strict=True), "--census", "--build-rules"]))
-             for path in args.php]
-    receiver = Receiver(args.state_directory, rules)
+    receiver = configured_receiver(args.state_directory, args.php)
     stopped = threading.Event()
 
     def stop(_signal, _frame):

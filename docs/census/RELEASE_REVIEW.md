@@ -142,16 +142,76 @@ python3 -B scripts/dev/census/test_https.py test \
   "$https_php_cli" "$unix_php_cli" "$census_tls_test/certs"
 ```
 
+## HTTPS receiver
+
+`CensusHttpsApp` accepts version 1 frames through a trusted ASGI gateway.
+It requires HTTPS, the configured path, `POST`, an identity-encoded body,
+and a bounded `Content-Length`. It limits concurrent body reads and
+database work per worker and applies a deadline to receipt of the body.
+Cancellation retains capacity until any admitted database operation
+finishes. A validated request uses the same SQLite admission, lease and
+receipt code as the Unix transport. Error responses carry an empty body.
+All responses specify `Cache-Control: no-store`.
+
+The reference Uvicorn launcher listens on IPv4 loopback, terminates TLS,
+ignores forwarded headers and disables access logging. It needs Python 3.11
+or later and Uvicorn. A disposable state directory and the test certificates
+can be used with the native loopback CLI. The integration test starts and
+stops the launcher automatically. [ASGI HTTP specification](https://asgi.readthedocs.io/en/latest/specs/www.html)
+[Uvicorn settings](https://uvicorn.dev/settings/)
+
+```sh
+python3 -B scripts/dev/census/https_server.py --php "$https_php_cli" \
+  --state-directory "$test_census_state" \
+  --certificate "$census_tls_test/certs/trusted.pem" \
+  --key "$census_tls_test/certs/trusted.key"
+
+python3 -B scripts/dev/census/test_https_server.py \
+  --loopback "$https_php_cli" "$census_tls_test/certs"
+```
+
+Use the standalone launch or the automated test on a given port. A public
+deployment must set connection and request-rate limits at its gateway and
+apply equivalent access-log controls. Configure forwarded scheme trust
+only for the deployment's terminating proxy if the ASGI server receives
+proxied requests. The application consumes no address from request metadata.
+The TLS terminator still observes network addresses and timing. The token
+authenticates possession of a monthly slot key. A sender can generate new
+tokens, so connection limits and monthly deduplication alone do not prevent
+fabricated contributions.
+
 ## Retention and access
 
-The client keeps up to two monthly snapshots and one current receipt per
-target. It retains the private token through consent changes and deployments.
+The client keeps up to two monthly snapshots per target and one current
+receipt per target and receiver. It retains the private token through
+consent changes and deployments.
 Opting out cancels future submissions for the target. An already accepted
 report remains in the receiver database. The local receiver persists receipt,
 period, ID and sanitized report. An unconsumed lease is valid for 90 seconds,
-and expired entries are pruned when preflight grants a new lease. The
-reference implementation leaves accepted records to operator-managed
-retention. It accepts no remote deletion requests.
+and expired entries are pruned when preflight grants a new lease.
+
+An operator can erase accepted report bodies through an inclusive UTC month
+while keeping their IDs, receipts and monthly slots. Subsequent requests for
+those slots get the same receipts. Their `report` column is empty. An
+operator can also remove all slots and leases from closed months before a
+cutoff. The database stores that
+cutoff in the same transaction so a clock rollback cannot reopen pruned
+months. Both commands act on the receiver's private database and print
+aggregate counts. The receiver uses operator-run retention with an explicit
+cutoff. [SQLite secure-delete behavior](https://www.sqlite.org/pragma.html#pragma_secure_delete)
+
+```sh
+python3 -B scripts/dev/census/retention.py --state-directory "$receiver_state" \
+  erase-payloads --through-month "$payload_cutoff"
+
+python3 -B scripts/dev/census/retention.py --state-directory "$receiver_state" \
+  prune-closed-months --before-month "$slot_cutoff"
+```
+
+Erasure overwrites deleted content in active SQLite pages using
+`secure_delete`. Backups, copies, filesystem snapshots, and derived
+outputs have their own lifetimes. A restored database needs the latest
+retention cutoff and erasure decisions reapplied before it serves requests.
 
 A public service would need a published raw-report retention and deletion
 policy, including database backups. Keeping content and receipt data for
@@ -168,9 +228,9 @@ stores before enabling public submission.
 
 The default build uses an owner-only Unix socket and peer UID checks for
 the local submission proof. A separately configured build can use the
-direct HTTPS candidate above. The loopback receiver is a test fixture.
-Before a public endpoint exists, select the operators, transport, retention
-and logging policy and verify the chosen client on each enabled platform.
+direct HTTPS candidate above. Before a public endpoint exists, select the
+operators, transport, retention and logging policy and verify the chosen
+client on each enabled platform.
 
 - Direct HTTPS exposes the client IP and timing to the service or its TLS
   terminator. The libcurl candidate verifies both the certificate trust

@@ -16,7 +16,8 @@ import tempfile
 import unittest
 
 from contract import InvalidReport
-from receiver import InvalidRequest, LEASE_SECONDS, PROTOCOL, Receiver, deduplication_id
+from receiver import InvalidRequest, LEASE_SECONDS, PROTOCOL, Receiver, ReceiverUnavailable, deduplication_id
+from retention import erase_payloads, prune_closed_months
 
 
 class ReceiverTest(unittest.TestCase):
@@ -231,6 +232,71 @@ class ReceiverTest(unittest.TestCase):
         self.receiver.contract.validate = slow_validation
         self.assertEqual(self.submit(lease)["status"], "retry")
         self.assertFalse(self.stored())
+
+    def test_erasing_current_payload_keeps_the_slot_and_receipt(self):
+        lease = self.preflight()
+        accepted = self.submit(lease)
+        cutoff = lease["period"]
+        self.assertIn(b'"unserialize"', self.receiver.database_path.read_bytes())
+        self.assertEqual(erase_payloads(self.directory, cutoff, self.clock), {"through_month": cutoff, "payloads_erased": 1})
+        self.assertEqual(erase_payloads(self.directory, cutoff, self.clock)["payloads_erased"], 0)
+        self.assertNotIn(b'"unserialize"', self.receiver.database_path.read_bytes())
+
+        self.receiver = Receiver(self.directory, self.rules, self.clock)
+        self.assertEqual(self.preflight(), accepted)
+        self.assertEqual(self.submit(lease), accepted)
+        self.assertEqual(self.stored(), [(cutoff, accepted["receipt"], "")])
+
+    def test_pruned_closed_month_cannot_reopen_after_clock_rollback(self):
+        previous_time = self.now
+        previous_lease = self.preflight()
+        self.submit(previous_lease)
+        self.now = datetime(2026, 2, 1, tzinfo=timezone.utc).timestamp()
+        current = self.submit(self.preflight())
+        # An older reference database lacks the retention limit table.
+        with self.receiver.connection(write=True) as database:
+            database.execute("DROP TABLE retention_limit")
+        result = prune_closed_months(self.directory, "2026-02", self.clock)
+        self.assertEqual(result, {"before_month": "2026-02", "slots_removed": 1, "leases_removed": 0})
+        self.assertEqual([row[0] for row in self.stored()], ["2026-02"])
+        self.assertEqual(prune_closed_months(self.directory, "2026-01", self.clock)["slots_removed"], 0)
+        self.receiver = Receiver(self.directory, self.rules, self.clock)
+        self.assertEqual(self.preflight(), current)
+        self.now = previous_time
+        with self.assertRaises(ReceiverUnavailable):
+            self.preflight()
+        with self.assertRaises(ReceiverUnavailable):
+            self.submit(previous_lease)
+        self.assertEqual([row[0] for row in self.stored()], ["2026-02"])
+
+    def test_pruning_and_the_period_limit_commit_together(self):
+        accepted = self.submit(self.preflight())
+        self.now = datetime(2026, 2, 1, tzinfo=timezone.utc).timestamp()
+        with self.receiver.connection(write=True) as database:
+            database.execute("""
+                CREATE TRIGGER refuse_limit BEFORE INSERT ON retention_limit
+                BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            prune_closed_months(self.directory, "2026-02", self.clock)
+        self.assertEqual([row[1] for row in self.stored()], [accepted["receipt"]])
+        with self.receiver.connection() as database:
+            self.assertIsNone(database.execute("SELECT first_period FROM retention_limit").fetchone())
+
+    def test_retention_rejects_future_cutoffs_and_missing_storage(self):
+        self.submit(self.preflight())
+        original = self.stored()
+        for cutoff in ("2026-02", "2026-1", "0000-01"):
+            with self.subTest(cutoff=cutoff):
+                with self.assertRaises(ValueError):
+                    erase_payloads(self.directory, cutoff, self.clock)
+                with self.assertRaises(ValueError):
+                    prune_closed_months(self.directory, cutoff, self.clock)
+        self.assertEqual(self.stored(), original)
+        missing = self.root / "missing"
+        with self.assertRaises(OSError):
+            erase_payloads(missing, "2026-01", self.clock)
+        self.assertFalse(missing.exists())
 
     def test_authentication_rejects_wrong_token_or_protocol(self):
         lease = self.preflight()

@@ -28,6 +28,10 @@ class InvalidRequest(ValueError):
     pass
 
 
+class ReceiverUnavailable(RuntimeError):
+    pass
+
+
 def deduplication_id(token):
     if type(token) is not bytes or len(token) != TOKEN_BYTES:
         raise InvalidRequest("Invalid Census authorization")
@@ -43,19 +47,19 @@ def authenticate(protocol, token, dedup_id):
         raise InvalidRequest("Invalid Census authorization")
 
 
-def private_database(directory):
+def private_database(directory, create=True):
     directory = Path(directory).absolute()
-    try:
-        directory.mkdir(mode=0o700)
-    except FileExistsError:
-        pass
+    if create:
+        directory.mkdir(mode=0o700, exist_ok=True)
     root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         info = os.fstat(root)
         if info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise PermissionError("Census receiver requires a private storage directory")
-        database = os.open("receiver.sqlite3", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
-                           0o600, dir_fd=root)
+        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+        if create:
+            flags |= os.O_CREAT
+        database = os.open("receiver.sqlite3", flags, 0o600, dir_fd=root)
         try:
             info = os.fstat(database)
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
@@ -67,6 +71,29 @@ def private_database(directory):
     finally:
         os.close(root)
     return directory / "receiver.sqlite3"
+
+
+@contextmanager
+def database_connection(path, write=False, erase=False):
+    with closing(sqlite3.connect(path, timeout=5, isolation_level=None)) as database, database:
+        database.execute("PRAGMA synchronous = FULL")
+        if erase:
+            database.execute("PRAGMA secure_delete = ON")
+        database.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield database
+
+
+def ensure_retention_limit(database):
+    database.execute("""
+        CREATE TABLE IF NOT EXISTS retention_limit (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            first_period TEXT NOT NULL
+        ) WITHOUT ROWID
+    """)
+
+
+def utc_period(now):
+    return datetime.fromtimestamp(now, timezone.utc).date().isoformat()[:7]
 
 
 class Receiver:
@@ -92,17 +119,17 @@ class Receiver:
                     PRIMARY KEY (dedup_id, period)
                 ) WITHOUT ROWID;
             """)
+            ensure_retention_limit(database)
 
-    @contextmanager
     def connection(self, write=False):
-        with closing(sqlite3.connect(self.database_path, timeout=5, isolation_level=None)) as database, database:
-            database.execute("PRAGMA synchronous = FULL")
-            database.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-            yield database
+        return database_connection(self.database_path, write)
 
-    def period(self):
+    def admission_period(self, database):
         now = self.clock()
-        month = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m")
+        month = utc_period(now)
+        limit = database.execute("SELECT first_period FROM retention_limit WHERE singleton = 1").fetchone()
+        if limit and month < limit[0]:
+            raise ReceiverUnavailable("Census receiver clock is behind its retention limit")
         return now, month
 
     @staticmethod
@@ -123,7 +150,7 @@ class Receiver:
     def preflight(self, protocol, token, dedup_id):
         authenticate(protocol, token, dedup_id)
         with self.connection(write=True) as database:
-            now, period = self.period()
+            now, period = self.admission_period(database)
             accepted = self.accepted(database, dedup_id, period)
             if accepted:
                 return accepted
@@ -137,7 +164,7 @@ class Receiver:
             return {"status": "lease", "period": period, "lease": lease, "expires_in": LEASE_SECONDS}
 
     def submission_status(self, database, dedup_id, lease):
-        now, period = self.period()
+        now, period = self.admission_period(database)
         accepted = self.accepted(database, dedup_id, period)
         if accepted:
             return period, accepted
