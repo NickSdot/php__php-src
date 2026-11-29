@@ -23,6 +23,7 @@ absent from the build.
 | [Call facts](sapi/cli/tests/census_call_facts.phpt), [registered functions](sapi/cli/tests/census_registered_functions.phpt), [namespaced functions](sapi/cli/tests/census_namespaced_functions.phpt) | Joint arguments, omission and differing defaults, aliases, variadics, shadowing, unresolved unpacking |
 | [Methods and symbols](sapi/cli/tests/census_method_symbols.phpt), [additional symbols](sapi/cli/tests/census_additional_symbols.phpt) | Confirmed receivers, registered public members, access categories, literal stream schemes, same-call stream selector and options type |
 | [Syntax](sapi/cli/tests/census_syntax.phpt), [source coverage](sapi/cli/tests/census_source.phpt), [array offsets](sapi/cli/tests/census_array_offsets.phpt), [increments](sapi/cli/tests/census_increments.phpt) | Original spellings, grouped attributes, lexical scope, malformed files, array-offset and increment tuples |
+| [Guards](sapi/cli/tests/census_guards.phpt), [constant redeclarations](sapi/cli/tests/census_redeclarations.phpt) | Call-specific guard categories, same-name declaration kind pairs, adjacent declarations and mutually exclusive branches |
 | [Keywords](sapi/cli/tests/census_keyword_candidates.phpt), [class name resolution](sapi/cli/tests/census_class_name_resolution.phpt) | Candidate contexts and case variants, direct aliases, file-local class and namespace evidence |
 | [Configuration](sapi/cli/tests/census_configuration.phpt), [isolated startup](sapi/cli/tests/census_preload.phpt) | Allowlisted raw INI categories and unavailable observations, isolated startup with workload sentinels |
 
@@ -74,7 +75,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-05 | Serialization hooks | Unavailable | The collector has no same-class magic-method presence mask or inheritance provenance. Individual registered calls do not establish either relationship. |
 | PHP-8.5-06 | Null offsets | Verified | Known container type, key type and read/write/check/reference context stay in the same tuple. Dynamic operands remain unknown. |
 | PHP-8.5-07 | Debug-info returns | Unavailable | There is no `__debugInfo` body classifier for returns or implicit fallthrough. |
-| PHP-8.5-08 | Constant redeclaration | Unavailable | `define` calls are recognized. Same-name declarations and execution overlap are unavailable. |
+| PHP-8.5-08 | Constant redeclaration | Verified | File-local same-name pairs retain global constant, class constant or literal `define` kinds. Adjacent declarations and exclusive arms of one `if` are distinguished. Separate execution scopes, loops and jumps remain unknown, and cross-file pairs are outside the index. |
 | PHP-8.5-09 | Closure rebinding | Partial | Confirmed static `Closure::bind` and `::fromCallable` calls. Closure origin, staticness, `$this`, receiver relationship and scope expression are unavailable. |
 | PHP-8.5-10 | String increment | Verified | `++` and `--` are grouped with operand type and numeric/nonnumeric string classification when the preceding simple assignment proves it. Other operands and string content without literal evidence retain unknown categories. |
 | PHP-8.5-11 | report_memleaks | Partial | The raw INI boolean and observation provenance are represented. Effective runtime value and comparison with the default are unavailable. |

@@ -187,7 +187,10 @@ class ReportContract:
     def group(self, value):
         group = fields(value, (*self.measured, *self.unavailable))
         require(all(group[name] is None for name in self.unavailable))
-        call_shapes = self.calls(group["functions"], "functions") + self.calls(group["methods"], "methods")
+        guards = fields(group["guards"], (), self.vocabulary["guards"])
+        for count in guards.values():
+            self.count(count, positive=True)
+        call_shapes = self.calls(group["functions"], "functions", guards) + self.calls(group["methods"], "methods", guards)
         require(call_shapes <= self.limits["call_shapes"])
         self.symbols(group["symbols"])
         self.class_names(group["class_name_resolution"])
@@ -196,6 +199,7 @@ class ReportContract:
         self.grouped_attributes(group["grouped_attributes"])
         self.array_offsets(group["array_offsets"])
         self.increments(group["increments"])
+        self.redeclarations(group["constant_redeclarations"])
         keywords = fields(group["keyword_matches"], (), self.rules["keyword_candidates"])
         for contexts in keywords.values():
             matches = fields(contexts, (), self.rules["keyword_contexts"])
@@ -203,7 +207,7 @@ class ReportContract:
             for count in matches.values():
                 self.count(count, positive=True)
 
-    def calls(self, value, family):
+    def calls(self, value, family, guards):
         signatures = self.rules[family]
         rows = fields(value, (), signatures)
         shapes = 0
@@ -223,10 +227,12 @@ class ReportContract:
                 keys += ("receiver",)
             seen = set()
             for raw_call in calls:
-                call = fields(raw_call, keys)
+                call = fields(raw_call, keys, ("guard",))
                 self.count(call["count"], positive=True)
                 require(call["resolution"] == "confirmed")
                 choice(call["result_use"], self.vocabulary["result_uses"])
+                if "guard" in call:
+                    choice(call["guard"], guards)
                 if family == "methods":
                     require(call["receiver"] == name.split("::", 1)[0])
                 self.arguments(call["arguments"], signature, selectors)
@@ -329,6 +335,22 @@ class ReportContract:
             operand = choice(operands[0], types)
             for trait in sequence(row["traits"], 1 if operand == "string" else 0):
                 choice(trait, traits)
+            self.add_tuple(seen, row)
+
+    def redeclarations(self, value):
+        seen = set()
+        kinds = self.vocabulary["declaration_kinds"]
+        overlap = self.vocabulary["declaration_overlap"]
+        max_pairs = len(kinds) * (len(kinds) + 1) // 2
+        for row in sequence(value, max_pairs * len(overlap)):
+            fields(row, ("count", "declarations", "overlap"))
+            self.count(row["count"], positive=True)
+            pair = sequence(row["declarations"], 2)
+            require(len(pair) == 2)
+            left, right = (choice(kind, kinds) for kind in pair)
+            require(kinds.index(left) <= kinds.index(right))
+            require("class_constant" not in pair or left == right)
+            choice(row["overlap"], overlap)
             self.add_tuple(seen, row)
 
     @staticmethod

@@ -34,6 +34,9 @@ class ReceiverTest(unittest.TestCase):
                 ++$numeric;
                 stream_filter_append($stream, 'dechunk', params: []);
                 $function = strlen(...);
+                if (function_exists('strlen')) { strlen('x'); }
+                const PrivateConstantCanary = 1;
+                define('PrivateConstantCanary', 2);
             """)
             (fixture / "php.ini").write_text("max_execution_time=60\ndisplay_errors=stderr\nerror_log=/private/path\n")
             (fixture / "composer.json").write_text('{"autoload":{"psr-4":{"Private\\\\":"src/"}}}')
@@ -217,6 +220,10 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report["environment"]["ini"]["max_execution_time"].update({"value": False}),
             lambda report: report["application"]["keyword_matches"].update({"private": {"class_declaration": "1"}}),
             lambda report: report["application"]["increments"][0].update({"operand_types": ["object"]}),
+            lambda report: report["application"]["functions"]["strlen"]["calls"][0].update({"guard": "extension_loaded"}),
+            lambda report: report["application"]["constant_redeclarations"][0].update({
+                "declarations": ["class_constant", "define_call"],
+            }),
             lambda report: report["coverage"]["application"].update({"complete": True}),
         ):
             with self.subTest(mutator=mutator.__name__), self.assertRaises(InvalidReport):
@@ -228,6 +235,11 @@ class ReceiverTest(unittest.TestCase):
         self.assertFalse(report["coverage"]["application"]["complete"])
         self.assertEqual(report["application"]["increments"], [{
             "operator": "++", "count": "1", "operand_types": ["string"], "traits": ["numeric"],
+        }])
+        self.assertEqual(report["application"]["guards"], {"function_exists": "1"})
+        self.assertEqual(report["application"]["functions"]["strlen"]["calls"][0]["guard"], "function_exists")
+        self.assertEqual(report["application"]["constant_redeclarations"], [{
+            "declarations": ["global_constant", "define_call"], "overlap": "same_path", "count": "1",
         }])
 
     def test_strict_json_and_compression_limits(self):

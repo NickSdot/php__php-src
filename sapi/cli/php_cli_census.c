@@ -385,6 +385,13 @@ static const char *const census_result_uses[] = {
 	[CENSUS_RESULT_RETURNED] = "returned",
 };
 
+static const char *const census_guard_names[CENSUS_GUARD_COUNT] = {
+	[CENSUS_GUARD_PHP_VERSION] = "php_version_check",
+	[CENSUS_GUARD_FUNCTION_EXISTS] = "function_exists",
+	[CENSUS_GUARD_EXTENSION_LOADED] = "extension_loaded",
+	[CENSUS_GUARD_CLASS_EXISTS] = "class_exists",
+};
+
 static void census_report_calls(zval *functions, zval *methods, const census_source_facts *facts)
 {
 	array_init(functions);
@@ -415,8 +422,10 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 			continue;
 		}
 
-		const char *argument_bytes = ZSTR_VAL(key) + name_length + 2;
-		const size_t argument_count = (ZSTR_LEN(key) - name_length - 2) / sizeof(census_call_argument);
+		const uint8_t guard = (uint8_t) ZSTR_VAL(key)[name_length + 2];
+		const size_t argument_offset = name_length + 1 + CENSUS_CALL_HEADER_BYTES;
+		const char *argument_bytes = ZSTR_VAL(key) + argument_offset;
+		const size_t argument_count = (ZSTR_LEN(key) - argument_offset) / sizeof(census_call_argument);
 		zval arguments, row;
 		array_init(&arguments);
 		for (size_t i = 0; i < argument_count; i++) {
@@ -436,6 +445,9 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		add_assoc_string(&row, "resolution", "confirmed");
 		add_assoc_zval(&row, "arguments", &arguments);
 		add_assoc_string(&row, "result_use", census_result_uses[result_use]);
+		if (guard != CENSUS_GUARD_NONE) {
+			add_assoc_string(&row, "guard", census_guard_names[guard]);
+		}
 		if (receiver) {
 			add_assoc_str(&row, "receiver", zend_string_copy(receiver->name));
 		}
@@ -631,12 +643,60 @@ static void census_report_array_offsets(zval *rows, const census_source_facts *f
 }
 
 static const char *const census_unavailable_families[] = {
-	"architecture", "constant_redeclarations", "guards",
+	"architecture",
 };
 static const char *const census_measured_families[] = {
 	"functions", "methods", "symbols", "class_name_resolution", "syntax",
-	"grouped_attributes", "array_offsets", "increments", "keyword_matches",
+	"grouped_attributes", "array_offsets", "increments", "keyword_matches", "constant_redeclarations", "guards",
 };
+
+static const char *const census_declaration_names[CENSUS_DECLARATION_KINDS] = {
+	[CENSUS_DECLARATION_GLOBAL_CONSTANT] = "global_constant",
+	[CENSUS_DECLARATION_CLASS_CONSTANT] = "class_constant",
+	[CENSUS_DECLARATION_DEFINE] = "define_call",
+};
+
+static const char *const census_overlap_names[CENSUS_OVERLAP_KINDS] = {
+	[CENSUS_OVERLAP_UNKNOWN] = "unknown",
+	[CENSUS_OVERLAP_SAME_PATH] = "same_path",
+	[CENSUS_OVERLAP_EXCLUSIVE_PATHS] = "exclusive_paths",
+};
+
+static void census_report_redeclarations(zval *rows, const census_source_facts *facts)
+{
+	array_init(rows);
+	for (size_t first = 0; first < CENSUS_DECLARATION_KINDS; first++) {
+		for (size_t second = first; second < CENSUS_DECLARATION_KINDS; second++) {
+			for (size_t overlap = 0; overlap < CENSUS_OVERLAP_KINDS; overlap++) {
+				const size_t count = facts->redeclarations[first][second][overlap];
+				if (count) {
+					zval row, declarations;
+					array_init(&row);
+					array_init(&declarations);
+					add_next_index_string(&declarations, census_declaration_names[first]);
+					add_next_index_string(&declarations, census_declaration_names[second]);
+					add_assoc_zval(&row, "declarations", &declarations);
+					add_assoc_string(&row, "overlap", census_overlap_names[overlap]);
+					add_assoc_string(&row, "count", php_cli_census_bucket(count));
+					add_next_index_zval(rows, &row);
+				}
+			}
+		}
+	}
+}
+
+static void census_report_guards(zval *guards, const census_source_facts *facts)
+{
+	array_init(guards);
+	for (size_t i = 1; i < CENSUS_GUARD_COUNT; i++) {
+		if (facts->guards[i]) {
+			add_assoc_string(guards, census_guard_names[i], php_cli_census_bucket(facts->guards[i]));
+		}
+	}
+	if (!zend_hash_num_elements(Z_ARRVAL_P(guards))) {
+		convert_to_object(guards);
+	}
+}
 
 static const char *const census_increment_operators[CENSUS_INCREMENT_OPERATORS] = {
 	[CENSUS_INCREMENT] = "++",
@@ -704,6 +764,9 @@ void php_cli_census_report_rules(zval *report)
 	CENSUS_ADD_NAMES("offset_types", census_offset_types);
 	CENSUS_ADD_NAMES("increment_operators", census_increment_operators);
 	census_add_names(&vocabulary, "increment_traits", census_increment_traits + 1, CENSUS_INCREMENT_TRAITS - 1);
+	census_add_names(&vocabulary, "guards", census_guard_names + 1, CENSUS_GUARD_COUNT - 1);
+	CENSUS_ADD_NAMES("declaration_kinds", census_declaration_names);
+	CENSUS_ADD_NAMES("declaration_overlap", census_overlap_names);
 	CENSUS_ADD_NAMES("measured_families", census_measured_families);
 	CENSUS_ADD_NAMES("unavailable_families", census_unavailable_families);
 #undef CENSUS_ADD_NAMES
@@ -774,6 +837,11 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 		zval increments;
 		census_report_increments(&increments, &scan->facts);
 		add_assoc_zval(data, "increments", &increments);
+		zval redeclarations, guards;
+		census_report_redeclarations(&redeclarations, &scan->facts);
+		census_report_guards(&guards, &scan->facts);
+		add_assoc_zval(data, "constant_redeclarations", &redeclarations);
+		add_assoc_zval(data, "guards", &guards);
 
 		zval candidates;
 		census_report_keywords(&candidates, &scan->facts);

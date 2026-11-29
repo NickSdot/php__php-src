@@ -94,6 +94,26 @@ operands leave the operand type unknown. Both Laravel.io exports passed the
 updated receiver contract and retained unknown operand types for the
 application's increment and decrement observations.
 
+Census reports recognized `if` predicates for PHP version checks,
+`function_exists`, `extension_loaded` and `class_exists`. It adds the nearest
+applicable guard category to a public call record. Function guards match the
+called API, extension guards match the module and class guards match the
+proved receiver. The scanner handles a single negation and the opposite arm
+of a simple if/else. A nested declaration starts a new execution scope.
+Compound predicates and dynamic targets remain unresolved. Files with a
+`goto` token retain predicate counts and omit call-specific links.
+
+The per-file constant index pairs global and class constant declarations
+and confirmed literal `define` calls by their Zend spelling rules. Reports
+retain declaration kinds, bucketed pair counts and the source overlap
+category. Adjacent direct declarations provide same-path evidence. Separate
+arms of a shared `if` give exclusive-path evidence outside loops and files
+with jumps. Other pairs retain unknown overlap. The index holds at most 512
+declarations per file and releases all private names after that file. Both
+pinned Laravel.io exports passed the updated contract. The application
+reported `function_exists` guards and installed dependencies reported all
+four guard categories.
+
 The generated keyword rules cover `let`, `is`, `in`, `out`, `inout`,
 `namespace`, `readonly` and `_`. The collector records declarations,
 namespace components, explicit and implicit import aliases, and confirmed
@@ -250,19 +270,20 @@ The public transport and logging review remains open.
 ## Proposal audit
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
-observations and remaining limits. It records 38 verified source subsets,
-50 partial observations and 19 unavailable observations for this build.
+observations and remaining limits. It records 39 verified source subsets,
+50 partial observations and 18 unavailable observations for this build.
 The public probes exercised 142 call targets, 27 symbol reads and 24 named
 argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 19 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 21 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
-  variable access contexts, stream selectors, increment tuples, consent
+  variable access contexts, stream selectors, increment tuples, guards,
+  constant declaration pairs, consent
   changes, release switching, snapshot rotation, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 19 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 21 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
@@ -298,6 +319,6 @@ and configuration coverage, and native platform coverage.
 The local proof uses POSIX APIs and has been tested on macOS. A wider
 public artifact catalogue and the public transport and logging review
 remain open.
-Architecture, constant redeclaration and guard facts remain unavailable.
+The architecture family remains unavailable.
 The proposal audit lists the current limits on receiver, callback and value
 provenance, and on effective configuration and build-provider observations.
