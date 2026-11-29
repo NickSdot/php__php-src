@@ -455,13 +455,23 @@ argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 29 selected PHPTs on macOS arm64, including
+- At `ea52423bafd`, the regular and AddressSanitizer CLI builds both passed
+  all 29 selected PHPTs on macOS arm64. The PHPTs include
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
   constant declaration pairs, declaration and property facts, consent
   changes, release switching, snapshot rotation, PSR-4 path and case checks, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 29 tests with `USE_ZEND_ALLOC=0`.
+  The catalogue integration also passed on both builds. AddressSanitizer
+  used `USE_ZEND_ALLOC=0` and validated an export from an additional
+  524-file corpus containing malformed, deeply nested and valid source.
+  Duplicate class and function declarations retain unknown member and
+  callback effects.
+- At the same revision, the offline Ubuntu arm64 rerun rebuilt both Unix
+  and HTTPS CLI profiles. The minimal Unix build passed 28 PHPTs and skipped
+  the optional namespaced-function test. The run passed the catalogue test,
+  18 receiver, eight Unix transport, nine native HTTPS, seven ASGI and
+  five Nginx gateway tests. The ordinary FPM probe served 40 requests.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and

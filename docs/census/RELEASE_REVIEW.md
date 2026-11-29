@@ -34,6 +34,17 @@ Independent installations can have different tokens for the same source.
 The token proves possession and does not establish real-world project
 ownership or prevent deliberate generation of additional tokens.
 
+## Handoff acceptance
+
+| Milestone | Evidence |
+| --- | --- |
+| M0 | [Isolated native CLI startup](../../sapi/cli/tests/census_preload.phpt) and ordinary CLI and FPM probes |
+| M1 | [Joint call facts](../../sapi/cli/tests/census_call_facts.phpt), syntax and coverage PHPTs, and a contract-validated local export from the handoff fixture |
+| M2 | [Build-derived rules](../../sapi/cli/tests/census_build_rules.phpt), [all 107 proposal mappings](../../RFC_COVERAGE.md), and [pinned Laravel.io measurements](../../IMPLEMENTATION_STATUS.md#pinned-laravelio-comparison) |
+| M3 | [Composer archive verification](#composer-release-catalogue) and [persistent monthly state across deployment releases](../../sapi/cli/tests/census_state.phpt) |
+| M4 | [Atomic receiver tests](../../scripts/dev/census/test_receiver.py), owner-only Unix transport, and [loopback HTTPS gateway verification](#reference-gateway) |
+| M5 | [Platform and resource measurements](#operation-and-platform-verification), default-local operational instructions, and [public rollout decisions](#public-transport-decision) |
+
 ## Operation and platform verification
 
 Invoke the same logical target under the same OS account after deployment
