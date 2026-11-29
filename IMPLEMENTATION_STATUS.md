@@ -138,9 +138,9 @@ systems. A supplied logical path is keyed before symlink traversal. The
 per-target lock protects atomic, owner-only token and snapshot updates.
 Release changes preserve a 256-bit random token whose domain-separated
 digest appears in saved reports. The state lookup hash and token stay private.
-`on` records permission for that target and reports that submission is
-unavailable. `local` and `off` revoke that permission. No mode opens a network
-connection in this implementation.
+`on` records permission for that target and runs the submission workflow
+when the private local receiver is available. `local` and `off` revoke that
+permission. The current receipt suppresses a scan and a receiver connection.
 
 ## Pinned Laravel.io comparison
 
@@ -199,6 +199,45 @@ All 12 receiver tests passed. They cover concurrent preflight and submission,
 response loss, private storage and malformed input. The pinned Laravel.io
 exports also passed the build-derived report contract in memory.
 
+## Native local submission
+
+The native proof uses the owner-only `receiver.sock` in the Census state
+directory. The CLI checks socket ownership and permissions and verifies the
+peer UID before sending authorization. The SQLite store and the socket share
+the private directory. The Unix-domain address is local to the OS account.
+The local transport is implemented for macOS and Linux and exercised on
+macOS. The default `local` mode and `off` run without a socket connection.
+
+Preflight exchanges the protocol byte, operation byte, 32-byte token and
+64-byte hex deduplication ID. A submission appends the 64-byte hex lease, a
+four-byte big-endian length and that many UTF-8 JSON bytes. The reply contains
+one status byte, the seven-byte UTC period, a 64-byte receipt or lease field
+and a one-byte retry or lease delay. An invalid request gets an all-zero
+reply. The socket protocol uses identity encoding. The reference admission
+API also accepts bounded gzip reports.
+
+Each exchange has a two-second deadline and one transport retry with jitter.
+A successful preflight lease triggers a fresh scan. The target lock is
+released while scanning so a consent change can cancel pending submission.
+The CLI rechecks consent under the lock before sending the report. The
+receiver issues its receipt after the database transaction commits. The CLI
+atomically saves the receipt with owner-only permissions. A lost response
+can be recovered by preflight, including after a receiver restart. Receiver
+unavailability leaves the command successful and a later invocation can
+retry.
+
+Run the reference server with a trusted Census binary and a disposable
+user-state directory for synthetic fixtures.
+
+```sh
+python3 -B scripts/dev/census/server.py --php "$(phpbuild path php)" --state-directory "$test_census_state"
+python3 -B scripts/dev/census/test_transport.py "$(phpbuild path php)"
+```
+
+All eight transport tests passed in the regular and AddressSanitizer builds.
+They use disposable Unix sockets, home directories and synthetic PHP source.
+The public transport and logging review remains open.
+
 ## Verification
 
 - The latest CLI run passed all 18 selected PHPTs on macOS arm64, including
@@ -240,7 +279,7 @@ exports also passed the build-derived report contract in memory.
 Next are rules for optional extensions absent from the build, wider source
 and configuration coverage, and native platform coverage.
 The local proof uses POSIX APIs and has been tested on macOS. A wider
-public artifact catalogue, receiver transport and native receipt handling
+public artifact catalogue and the public transport and logging review
 remain open.
 The collector covers the compiled grammar and its current bounded inference.
 A generated contract and the full 107-proposal coverage audit remain pending.

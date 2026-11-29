@@ -18,7 +18,22 @@ enum {
 	CENSUS_MAX_CALL_SHAPES = 1024,
 	CENSUS_MAX_SYMBOL_USES = 4096,
 	CENSUS_MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024,
+	CENSUS_PERIOD_LENGTH = 7,
+	CENSUS_TOKEN_LENGTH = 32,
+	CENSUS_ID_LENGTH = 64,
 };
+
+typedef enum {
+	CENSUS_UPLOAD_UNAVAILABLE,
+	CENSUS_UPLOAD_LEASE,
+	CENSUS_UPLOAD_ACCEPTED,
+	CENSUS_UPLOAD_RETRY,
+} census_upload_status;
+
+typedef struct {
+	char period[CENSUS_PERIOD_LENGTH + 1];
+	char id[CENSUS_ID_LENGTH + 1];
+} census_upload_slot;
 
 enum {
 	CENSUS_ARG_OMITTED,
@@ -388,6 +403,11 @@ int php_cli_census_open_directory(int root, const char *path);
 zend_string *php_cli_census_read_file(int directory, const char *filename, size_t limit);
 bool php_cli_census_write_json(zval *document);
 bool php_cli_census_collect(const char *path, const char *period, const char *dedup_id, zval *report);
+bool php_cli_census_valid_period(const char *period);
+bool php_cli_census_valid_id(const char *id);
+bool php_cli_census_receiver_available(int root);
+census_upload_status php_cli_census_exchange(int root, const unsigned char token[CENSUS_TOKEN_LENGTH],
+	const char *dedup_id, const census_upload_slot *lease, const zend_string *report, census_upload_slot *reply);
 int php_cli_census_workflow(int argc, char *const argv[]);
 int php_cli_census_run(int argc, char *const argv[]);
 

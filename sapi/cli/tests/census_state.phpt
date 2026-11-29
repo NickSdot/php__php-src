@@ -131,7 +131,7 @@ check($status['mode'] === 'off' && $status['next_due_period'] === null
 
 [$out, $err] = finishCensus(startCensus('on', $target));
 $status = stateStatus($target);
-check($out === '' && str_contains($err, 'Submission is unavailable') && $status['mode'] === 'on'
+check($out === '' && str_contains($err, 'submission is unavailable') && $status['mode'] === 'on'
     && $status['upload_available'] === false && $status['last_accepted_period'] === null,
     'Upload consent is stored without claiming an upload');
 finishCensus(startCensus('local', $target));
