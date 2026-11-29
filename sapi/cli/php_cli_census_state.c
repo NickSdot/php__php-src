@@ -48,6 +48,12 @@ static const char *const census_modes[] = {"local", "on", "off"};
 static const char *const census_snapshots[] = {"snapshot-0.json", "snapshot-1.json"};
 static const char census_period_prefix[] = "{\"period\":\"";
 
+typedef struct {
+	const census_remote_transport *remote;
+	char consent[sizeof("on-") + CENSUS_ID_LENGTH];
+	char receipt[sizeof("receipt-") + CENSUS_ID_LENGTH];
+} census_destination;
+
 static void census_sha256_hex(const char *domain, const void *data, size_t length,
 		char hex[2 * CENSUS_DIGEST_LENGTH + 1])
 {
@@ -64,6 +70,21 @@ static void census_sha256_hex(const char *domain, const void *data, size_t lengt
 	}
 	hex[2 * sizeof(digest)] = '\0';
 	ZEND_SECURE_ZERO(&sha, sizeof(sha));
+}
+
+static void census_set_destination(census_destination *destination, const census_remote_transport *remote)
+{
+	destination->remote = remote;
+	if (remote) {
+		memcpy(destination->consent, "on-", sizeof("on-") - 1);
+		census_sha256_hex("PHP Census upload endpoint v1", remote->endpoint, strlen(remote->endpoint),
+			destination->consent + sizeof("on-") - 1);
+		snprintf(destination->receipt, sizeof(destination->receipt), "receipt-%s",
+			destination->consent + sizeof("on-") - 1);
+	} else {
+		memcpy(destination->consent, "on", sizeof("on"));
+		memcpy(destination->receipt, "receipt", sizeof("receipt"));
+	}
 }
 
 static bool census_target_key(const char *path, char key[2 * CENSUS_DIGEST_LENGTH + 1])
@@ -290,23 +311,33 @@ static int census_lock_target(int directory)
 	return lock;
 }
 
-static bool census_read_mode(int directory, census_mode *mode)
+static bool census_read_mode(int directory, const census_destination *destination, census_mode *mode)
 {
-	char value[sizeof("local") - 1];
+	char value[sizeof(destination->consent)];
 	size_t length;
-	int file = census_open_private(directory, "consent", O_RDONLY, sizeof(value), &length);
+	int file = census_open_private(directory, "consent", O_RDONLY, sizeof(value) - 1, &length);
 	if (file < 0) {
 		*mode = CENSUS_MODE_LOCAL;
 		return file == CENSUS_MISSING;
 	}
 	bool read_value = census_read_exact(file, value, length);
 	close(file);
-	if (read_value) {
-		for (size_t i = 0; i < sizeof(census_modes) / sizeof(census_modes[0]); i++) {
-			if (length == strlen(census_modes[i]) && memcmp(value, census_modes[i], length) == 0) {
-				*mode = i;
-				return true;
-			}
+	if (!read_value) {
+		return false;
+	}
+	value[length] = '\0';
+	if (length != strlen(value)) {
+		return false;
+	}
+	if (length == sizeof(value) - 1 && memcmp(value, "on-", sizeof("on-") - 1) == 0
+			&& php_cli_census_valid_id(value + sizeof("on-") - 1)) {
+		*mode = strcmp(value, destination->consent) == 0 ? CENSUS_MODE_ON : CENSUS_MODE_LOCAL;
+		return true;
+	}
+	for (size_t i = 0; i < sizeof(census_modes) / sizeof(census_modes[0]); i++) {
+		if (strcmp(value, census_modes[i]) == 0) {
+			*mode = i == CENSUS_MODE_ON && destination->remote ? CENSUS_MODE_LOCAL : i;
+			return true;
 		}
 	}
 	return false;
@@ -365,11 +396,11 @@ bool php_cli_census_valid_id(const char *id)
 	return true;
 }
 
-static bool census_read_receipt(int directory, census_upload_slot *receipt)
+static bool census_read_receipt(int directory, const census_destination *destination, census_upload_slot *receipt)
 {
 	size_t size;
 	char bytes[CENSUS_PERIOD_LENGTH + CENSUS_ID_LENGTH];
-	int file = census_open_private(directory, "receipt", O_RDONLY, sizeof(bytes), &size);
+	int file = census_open_private(directory, destination->receipt, O_RDONLY, sizeof(bytes), &size);
 	if (file < 0) {
 		return file == CENSUS_MISSING;
 	}
@@ -385,12 +416,12 @@ static bool census_read_receipt(int directory, census_upload_slot *receipt)
 	return true;
 }
 
-static bool census_save_receipt(int directory, const census_upload_slot *receipt)
+static bool census_save_receipt(int directory, const census_destination *destination, const census_upload_slot *receipt)
 {
 	char bytes[CENSUS_PERIOD_LENGTH + CENSUS_ID_LENGTH];
 	memcpy(bytes, receipt->period, CENSUS_PERIOD_LENGTH);
 	memcpy(bytes + CENSUS_PERIOD_LENGTH, receipt->id, CENSUS_ID_LENGTH);
-	return census_replace(directory, "receipt", bytes, sizeof(bytes));
+	return census_replace(directory, destination->receipt, bytes, sizeof(bytes));
 }
 
 static bool census_snapshot_period(int directory, const char *name, char period[CENSUS_PERIOD_LENGTH + 1])
@@ -488,12 +519,12 @@ static int census_state_error(void)
 	return 1;
 }
 
-static int census_submit(int root, int directory, const char *dedup_id,
+static int census_submit(int root, int directory, const census_destination *destination, const char *dedup_id,
 		const census_upload_slot *lease, const zend_string *json)
 {
 	census_upload_slot receipt = {0};
 	char periods[2][CENSUS_PERIOD_LENGTH + 1] = {{0}};
-	if (!census_read_receipt(directory, &receipt) || !census_local_periods(directory, periods)) {
+	if (!census_read_receipt(directory, destination, &receipt) || !census_local_periods(directory, periods)) {
 		return census_state_error();
 	}
 	if (strcmp(receipt.period, lease->period) >= 0) {
@@ -517,17 +548,18 @@ static int census_submit(int root, int directory, const char *dedup_id,
 		ZEND_SECURE_ZERO(token, sizeof(token));
 		return 0;
 	}
-	census_upload_status status = php_cli_census_exchange(root, token, dedup_id, lease, json, &receipt);
+	census_upload_status status = php_cli_census_exchange(root, destination->remote, token, dedup_id, lease, json, &receipt);
 	ZEND_SECURE_ZERO(token, sizeof(token));
 	if (status == CENSUS_UPLOAD_ACCEPTED && strcmp(receipt.period, lease->period) >= 0) {
-		return census_save_receipt(directory, &receipt) ? 0 : census_state_error();
+		return census_save_receipt(directory, destination, &receipt) ? 0 : census_state_error();
 	}
 	return status == CENSUS_UPLOAD_RETRY ? 0 : census_upload_unavailable();
 }
 
-static int census_upload(int root, int directory, int lock, const char *path, const census_upload_slot *previous)
+static int census_upload(int root, int directory, int lock, const char *path,
+		const census_destination *destination, const census_upload_slot *previous)
 {
-	if (!php_cli_census_receiver_available(root)) {
+	if (!php_cli_census_receiver_available(root, destination->remote)) {
 		return census_upload_unavailable();
 	}
 
@@ -539,7 +571,7 @@ static int census_upload(int root, int directory, int lock, const char *path, co
 	char dedup_id[CENSUS_ID_LENGTH + 1];
 	census_dedup_id(token, dedup_id);
 	census_upload_slot lease;
-	census_upload_status status = php_cli_census_exchange(root, token, dedup_id, NULL, NULL, &lease);
+	census_upload_status status = php_cli_census_exchange(root, destination->remote, token, dedup_id, NULL, NULL, &lease);
 	ZEND_SECURE_ZERO(token, sizeof(token));
 	if (status == CENSUS_UPLOAD_UNAVAILABLE) {
 		return census_upload_unavailable();
@@ -548,13 +580,13 @@ static int census_upload(int root, int directory, int lock, const char *path, co
 		return 0;
 	}
 	if (status == CENSUS_UPLOAD_ACCEPTED) {
-		return strcmp(lease.period, previous->period) <= 0 || census_save_receipt(directory, &lease)
+		return strcmp(lease.period, previous->period) <= 0 || census_save_receipt(directory, destination, &lease)
 			? 0 : census_state_error();
 	}
 
 	/* Keep the consent inode open so a local/off/on transition invalidates this lease locally. */
 	size_t ignored;
-	int consent = census_open_private(directory, "consent", O_RDONLY, sizeof("on") - 1, &ignored);
+	int consent = census_open_private(directory, "consent", O_RDONLY, sizeof(destination->consent) - 1, &ignored);
 	if (consent < 0) {
 		return census_state_error();
 	}
@@ -580,13 +612,13 @@ static int census_upload(int root, int directory, int lock, const char *path, co
 	}
 	const bool consent_unchanged = census_consent_unchanged(directory, consent);
 	close(consent);
-	int result = consent_unchanged ? census_submit(root, directory, dedup_id, &lease, json) : 0;
+	int result = consent_unchanged ? census_submit(root, directory, destination, dedup_id, &lease, json) : 0;
 	zend_string_release(json);
 	return result;
 }
 
 static bool census_write_status(census_mode mode, const char *now, const char *last,
-		const char *accepted, bool upload_available, zval *coverage)
+		const char *accepted, bool upload_available, const census_remote_transport *remote, zval *coverage)
 {
 	zval status;
 	array_init(&status);
@@ -617,19 +649,24 @@ static bool census_write_status(census_mode mode, const char *now, const char *l
 		add_assoc_string(&status, "next_due_period", now);
 	}
 	add_assoc_bool(&status, "upload_available", upload_available);
+	if (remote) {
+		add_assoc_string(&status, "upload_endpoint", remote->endpoint);
+	}
 	return php_cli_census_write_json(&status);
 }
 
 static int census_state_workflow(int root, int directory, int lock, census_command command,
-		census_mode requested, const char *path)
+		census_mode requested, const char *path, const census_destination *destination)
 {
 	census_mode mode = CENSUS_MODE_LOCAL;
-	if (directory >= 0 && !census_read_mode(directory, &mode)) {
+	if (directory >= 0 && !census_read_mode(directory, destination, &mode)) {
 		return census_state_error();
 	}
 	if (command == CENSUS_COMMAND_SET_MODE) {
-		const char *value = census_modes[requested];
-		if (requested != mode && !census_replace(directory, "consent", value, strlen(value))) {
+		const char *value = requested == CENSUS_MODE_ON ? destination->consent : census_modes[requested];
+		/* Explicit local mode also revokes any consent scoped to a different receiver. */
+		if ((requested != mode || requested == CENSUS_MODE_LOCAL)
+				&& !census_replace(directory, "consent", value, strlen(value))) {
 			return census_state_error();
 		}
 		if (requested != CENSUS_MODE_ON) {
@@ -649,11 +686,11 @@ static int census_state_workflow(int root, int directory, int lock, census_comma
 	}
 	census_upload_slot receipt = {0};
 	if ((mode == CENSUS_MODE_ON || command == CENSUS_COMMAND_STATUS) && directory >= 0
-			&& !census_read_receipt(directory, &receipt)) {
+			&& !census_read_receipt(directory, destination, &receipt)) {
 		return census_state_error();
 	}
 	if (command != CENSUS_COMMAND_STATUS && mode == CENSUS_MODE_ON) {
-		return strcmp(receipt.period, now) >= 0 ? 0 : census_upload(root, directory, lock, path, &receipt);
+		return strcmp(receipt.period, now) >= 0 ? 0 : census_upload(root, directory, lock, path, destination, &receipt);
 	}
 	char periods[2][CENSUS_PERIOD_LENGTH + 1] = {{0}};
 	if (!census_local_periods(directory, periods)) {
@@ -667,7 +704,8 @@ static int census_state_workflow(int root, int directory, int lock, census_comma
 		if (*last && !census_snapshot_coverage(directory, census_snapshots[latest], &coverage)) {
 			return census_state_error();
 		}
-		return census_write_status(mode, now, last, receipt.period, php_cli_census_receiver_available(root), &coverage)
+		return census_write_status(mode, now, last, receipt.period,
+			php_cli_census_receiver_available(root, destination->remote), destination->remote, &coverage)
 			? 0 : 1;
 	}
 	if (strcmp(last, now) >= 0) {
@@ -693,7 +731,7 @@ static int census_state_workflow(int root, int directory, int lock, census_comma
 	return saved ? 0 : census_state_error();
 }
 
-int php_cli_census_workflow(int argc, char *const argv[])
+int php_cli_census_workflow(int argc, char *const argv[], const census_remote_transport *remote)
 {
 	census_command command = CENSUS_COMMAND_RUN;
 	census_mode requested = CENSUS_MODE_LOCAL;
@@ -747,11 +785,13 @@ int php_cli_census_workflow(int argc, char *const argv[])
 		fputs("Census could not establish a logical target.\n", stderr);
 		return 1;
 	}
+	census_destination destination;
+	census_set_destination(&destination, remote);
 	const bool create = command != CENSUS_COMMAND_STATUS;
 	int root = census_open_state_root(create);
 	int directory = root < 0 ? root : census_state_child(root, key, create, true);
 	if (directory == CENSUS_MISSING && command == CENSUS_COMMAND_STATUS) {
-		int result = census_state_workflow(root, directory, -1, command, requested, path);
+		int result = census_state_workflow(root, directory, -1, command, requested, path, &destination);
 		if (root >= 0) {
 			close(root);
 		}
@@ -771,7 +811,7 @@ int php_cli_census_workflow(int argc, char *const argv[])
 		fputs("Census could not lock private state.\n", stderr);
 		return 1;
 	}
-	int result = census_state_workflow(root, directory, lock, command, requested, path);
+	int result = census_state_workflow(root, directory, lock, command, requested, path, &destination);
 	close(lock);
 	close(directory);
 	close(root);

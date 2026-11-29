@@ -263,9 +263,10 @@ systems. A supplied logical path is keyed before symlink traversal. The
 per-target lock protects atomic, owner-only token and snapshot updates.
 Release changes preserve a 256-bit random token whose domain-separated
 digest appears in saved reports. The state lookup hash and token stay private.
-`on` records permission for that target and runs the submission workflow
-when the private local receiver is available. `local` and `off` revoke that
-permission. The current receipt suppresses a scan and a receiver connection.
+`on` records permission for the target and its receiver and runs the
+submission workflow. The default build uses the private local receiver
+when available. `local` and `off` revoke permission. The destination's
+current receipt suppresses a scan and a receiver connection.
 
 ## Pinned Laravel.io comparison
 
@@ -399,6 +400,18 @@ Both runs checked a standalone receiver with two distinct native builds of the
 same PHP version. The [release review](docs/census/RELEASE_REVIEW.md)
 records platform verification, operational integration, retention and the
 choices for any future public transport and logging policy.
+
+The optional `--with-census-upload=URL` build enables direct HTTPS from the
+standalone CLI. The same bounded request, lease, consent recheck, receipt
+and retry logic serves the Unix and HTTPS paths. Switching destinations
+requires a fresh `on` for the new destination and its own receipt. The
+loopback integration suite uses a disposable CA and synthetic projects.
+All nine HTTPS tests passed on macOS arm64. They covered endpoint changes,
+receipt recovery, certificate and hostname rejection, TLS key logging,
+redirects, handshake deadlines and bounded frames. With HTTPS submission
+configured, the minimal FPM and shared embed builds showed no libcurl
+linkage. The FPM probe passed 40 requests in that configuration.
+[HTTPS proof](docs/census/RELEASE_REVIEW.md#optional-https-client)
 
 ## Proposal audit
 

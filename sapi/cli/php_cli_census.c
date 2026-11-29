@@ -1075,7 +1075,7 @@ bool php_cli_census_collect(const char *path, const char *period, const char *de
 	return true;
 }
 
-int php_cli_census_run(int argc, char *const argv[])
+int php_cli_census_run(int argc, char *const argv[], const census_remote_transport *remote)
 {
 	if (php_request_startup() == FAILURE) {
 		fputs("Census could not initialize the parser.\n", stderr);
@@ -1083,7 +1083,7 @@ int php_cli_census_run(int argc, char *const argv[])
 	}
 	volatile int status = 1;
 	zend_try {
-		status = php_cli_census_workflow(argc, argv);
+		status = php_cli_census_workflow(argc, argv, remote);
 	} zend_catch {
 		fputs("Census could not finish the scan.\n", stderr);
 	} zend_end_try();

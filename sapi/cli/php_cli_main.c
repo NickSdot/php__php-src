@@ -12,8 +12,15 @@
 
 #include "php.h"
 #include "cli.h"
+#ifdef PHP_CENSUS_HTTPS_ENDPOINT
+# include "php_cli_census.h"
+#endif
 
 int main(int argc, char *argv[])
 {
+#ifdef PHP_CENSUS_HTTPS_ENDPOINT
+	return php_cli_with_census_remote(argc, argv, &php_cli_census_https);
+#else
 	return do_php_cli(argc, argv);
+#endif
 }

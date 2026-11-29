@@ -100,6 +100,47 @@ The CLI locates the receiver through its own Census state root. The transport
 tests set up the corresponding disposable home and use the platform-specific
 state layout. On Linux, the client expects procfs for the private socket path.
 
+## Optional HTTPS client
+
+A build can set a fixed endpoint with `--with-census-upload=URL`. The
+standalone CLI links libcurl 7.85 or later for this option. It requires TLS
+and asynchronous DNS support. `status` shows the configured `upload_endpoint`
+without making a connection. Each endpoint has its own consent and receipt.
+After a switch between the Unix socket and HTTPS or a change of URL, run
+`php --census on /srv/app/current` to opt in to the new destination. Existing
+local snapshots and the private token follow the logical target.
+
+The client sends the same bounded Census frame in an HTTPS `POST` with
+`Content-Type: application/octet-stream`. The fixed URL carries neither the
+token nor the deduplication ID. The client validates the certificate chain
+and hostname with TLS 1.2 or later. It ignores environment proxy and `.netrc`
+settings, follows no redirects, and skips submission when `SSLKEYLOGFILE` is
+set. Each attempt has a two-second deadline. The reply must have status 200,
+the same media type, and exactly the 73-byte version 1 reply. A missing
+receipt follows the same retry and recovery behavior as the Unix socket.
+[libcurl DNS timeouts](https://curl.se/libcurl/c/CURLOPT_NOSIGNAL.html)
+[libcurl environment](https://curl.se/libcurl/c/libcurl-env.html)
+
+The loopback integration test uses synthetic projects and a disposable CA.
+Prepare the certificates, build from a separate build directory, and run
+the test from the source tree. Use a second CLI build with the default Unix
+transport for the consent and receipt migration cases.
+
+```sh
+census_tls_test="$(mktemp -d /tmp/census-tls.XXXXXX)"
+python3 -B scripts/dev/census/test_https.py prepare "$census_tls_test/certs"
+
+# From a separate build directory after generating configure with buildconf
+/path/to/php-src/configure --disable-all --enable-cli --enable-fpm \
+  --with-census-upload=https://127.0.0.1:37419/census \
+  --with-census-upload-ca-file="$census_tls_test/certs/ca.pem"
+make -j8
+
+# From the source tree
+python3 -B scripts/dev/census/test_https.py test \
+  "$https_php_cli" "$unix_php_cli" "$census_tls_test/certs"
+```
+
 ## Retention and access
 
 The client keeps up to two monthly snapshots and one current receipt per
@@ -124,17 +165,16 @@ stores before enabling public submission.
 
 ## Public transport decision
 
-The current transport uses an owner-only Unix socket and peer UID checks.
-It has no public listener configuration. Local collection has no upload-only
-library requirement. Before a public endpoint exists, select the operators,
-transport, retention and logging policy and verify the chosen client on each
-enabled platform.
+The default build uses an owner-only Unix socket and peer UID checks for
+the local submission proof. A separately configured build can use the
+direct HTTPS candidate above. The loopback receiver is a test fixture.
+Before a public endpoint exists, select the operators, transport, retention
+and logging policy and verify the chosen client on each enabled platform.
 
 - Direct HTTPS exposes the client IP and timing to the service or its TLS
-  terminator. Optional libcurl is a candidate for this topology. It supports
-  verification of both the certificate trust chain and the server name.
-  Keep both enabled, restrict the transport to the reviewed HTTPS endpoint,
-  and keep credential material out of URLs and diagnostic traces.
+  terminator. The libcurl candidate verifies both the certificate trust
+  chain and the server name. The build fixes the destination to the reviewed
+  endpoint and places credential material in the protected request frame.
   [Certificate verification](https://curl.se/libcurl/c/CURLOPT_SSL_VERIFYPEER.html)
   [Hostname verification](https://curl.se/libcurl/c/CURLOPT_SSL_VERIFYHOST.html)
 - Oblivious HTTP can separate the client address, seen by a relay, from the

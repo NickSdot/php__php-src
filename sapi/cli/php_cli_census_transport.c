@@ -14,26 +14,26 @@
 #include "php_cli_census.h"
 #include "ext/random/php_random_csprng.h"
 #include "zend_hrtime.h"
+#include <time.h>
 
 #if defined(__APPLE__) || defined(__linux__)
-#include <arpa/inet.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
-#include <time.h>
 #include <unistd.h>
+#endif
 
 enum {
 	CENSUS_PROTOCOL = 1,
 	CENSUS_PREFLIGHT = 1,
 	CENSUS_SUBMIT = 2,
-	CENSUS_REPLY_LENGTH = 1 + CENSUS_PERIOD_LENGTH + CENSUS_ID_LENGTH + 1,
 	CENSUS_MAX_LEASE_SECONDS = 90,
 	CENSUS_TIMEOUT_SECONDS = 2,
 };
 
+#if defined(__APPLE__) || defined(__linux__)
 static const char census_receiver_socket[] = "receiver.sock";
 
 static bool census_receiver_address(int root, struct sockaddr_un *address)
@@ -56,12 +56,6 @@ static bool census_receiver_address(int root, struct sockaddr_un *address)
 		root, census_receiver_socket);
 #endif
 	return length > 0 && (size_t) length < sizeof(address->sun_path);
-}
-
-bool php_cli_census_receiver_available(int root)
-{
-	struct sockaddr_un address = {0};
-	return census_receiver_address(root, &address);
 }
 
 static bool census_wait_socket(int fd, short events, zend_hrtime_t deadline)
@@ -148,6 +142,48 @@ static bool census_socket_read(int fd, void *data, size_t length, zend_hrtime_t 
 	return length == 0;
 }
 
+static bool census_socket_exchange(int root, const census_upload_request *request,
+		unsigned char response[CENSUS_REPLY_LENGTH])
+{
+	struct sockaddr_un address = {0};
+	if (!census_receiver_address(root, &address)) {
+		return false;
+	}
+	int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	if (fd == -1) {
+		return false;
+	}
+	const zend_hrtime_t deadline = zend_hrtime() + CENSUS_TIMEOUT_SECONDS * (zend_hrtime_t) ZEND_NANO_IN_SEC;
+#ifdef SO_NOSIGPIPE
+	const int no_sigpipe = 1;
+	if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe)) == -1) {
+		close(fd);
+		return false;
+	}
+#endif
+	bool exchanged = fcntl(fd, F_SETFD, FD_CLOEXEC) != -1 && fcntl(fd, F_SETFL, O_NONBLOCK) != -1
+		&& census_connect(fd, &address, deadline)
+		&& census_socket_write(fd, request->prefix, request->prefix_length, deadline)
+		&& (!request->report || census_socket_write(fd, ZSTR_VAL(request->report), ZSTR_LEN(request->report), deadline))
+		&& census_socket_read(fd, response, CENSUS_REPLY_LENGTH, deadline);
+	close(fd);
+	return exchanged;
+}
+#endif
+
+bool php_cli_census_receiver_available(int root, const census_remote_transport *remote)
+{
+	if (remote) {
+		return true;
+	}
+#if defined(__APPLE__) || defined(__linux__)
+	struct sockaddr_un address = {0};
+	return census_receiver_address(root, &address);
+#else
+	return false;
+#endif
+}
+
 static census_upload_status census_decode_reply(const unsigned char bytes[CENSUS_REPLY_LENGTH],
 		census_upload_slot *reply, bool submitted)
 {
@@ -179,73 +215,54 @@ static census_upload_status census_decode_reply(const unsigned char bytes[CENSUS
 	return status;
 }
 
-static census_upload_status census_exchange_once(int root, const unsigned char token[CENSUS_TOKEN_LENGTH],
-		const char *dedup_id, const census_upload_slot *lease, const zend_string *report, census_upload_slot *reply)
+static census_upload_status census_exchange_once(int root, const census_remote_transport *remote,
+		const census_upload_request *request, census_upload_slot *reply)
 {
-	struct sockaddr_un address = {0};
-	if (!census_receiver_address(root, &address)) {
-		return CENSUS_UPLOAD_UNAVAILABLE;
+	unsigned char response[CENSUS_REPLY_LENGTH];
+	bool received = false;
+	if (remote) {
+		received = remote->exchange(request, response);
 	}
-	int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-	if (fd == -1) {
-		return CENSUS_UPLOAD_UNAVAILABLE;
-	}
-	census_upload_status status = CENSUS_UPLOAD_UNAVAILABLE;
-	const zend_hrtime_t deadline = zend_hrtime() + CENSUS_TIMEOUT_SECONDS * (zend_hrtime_t) ZEND_NANO_IN_SEC;
-#ifdef SO_NOSIGPIPE
-	const int no_sigpipe = 1;
-	if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe)) == -1) {
-		close(fd);
-		return status;
+#if defined(__APPLE__) || defined(__linux__)
+	else {
+		received = census_socket_exchange(root, request, response);
 	}
 #endif
-	if (fcntl(fd, F_SETFD, FD_CLOEXEC) != -1 && fcntl(fd, F_SETFL, O_NONBLOCK) != -1
-			&& census_connect(fd, &address, deadline)) {
-		const unsigned char header[] = {CENSUS_PROTOCOL, lease ? CENSUS_SUBMIT : CENSUS_PREFLIGHT};
-		bool sent = census_socket_write(fd, header, sizeof(header), deadline)
-			&& census_socket_write(fd, token, CENSUS_TOKEN_LENGTH, deadline)
-			&& census_socket_write(fd, dedup_id, CENSUS_ID_LENGTH, deadline);
-		if (sent && lease) {
-			const uint32_t length = htonl((uint32_t) ZSTR_LEN(report));
-			sent = census_socket_write(fd, lease->id, CENSUS_ID_LENGTH, deadline)
-				&& census_socket_write(fd, &length, sizeof(length), deadline)
-				&& census_socket_write(fd, ZSTR_VAL(report), ZSTR_LEN(report), deadline);
-		}
-		unsigned char response[CENSUS_REPLY_LENGTH];
-		if (sent && census_socket_read(fd, response, sizeof(response), deadline)) {
-			status = census_decode_reply(response, reply, lease != NULL);
-		}
-	}
-	close(fd);
-	return status;
+	return received ? census_decode_reply(response, reply, request->report != NULL) : CENSUS_UPLOAD_UNAVAILABLE;
 }
 
-census_upload_status php_cli_census_exchange(int root, const unsigned char token[CENSUS_TOKEN_LENGTH],
-		const char *dedup_id, const census_upload_slot *lease, const zend_string *report, census_upload_slot *reply)
+census_upload_status php_cli_census_exchange(int root, const census_remote_transport *remote,
+		const unsigned char token[CENSUS_TOKEN_LENGTH], const char *dedup_id, const census_upload_slot *lease,
+		const zend_string *report, census_upload_slot *reply)
 {
 	if (lease && (!report || ZSTR_LEN(report) == 0 || ZSTR_LEN(report) > CENSUS_MAX_SNAPSHOT_BYTES)) {
 		return CENSUS_UPLOAD_UNAVAILABLE;
 	}
-	census_upload_status status = census_exchange_once(root, token, dedup_id, lease, report, reply);
-	if (status == CENSUS_UPLOAD_UNAVAILABLE && php_cli_census_receiver_available(root)) {
+	census_upload_request request = {
+		.prefix = {CENSUS_PROTOCOL, lease ? CENSUS_SUBMIT : CENSUS_PREFLIGHT},
+		.prefix_length = CENSUS_REQUEST_HEADER_LENGTH,
+	};
+	memcpy(request.prefix + 2, token, CENSUS_TOKEN_LENGTH);
+	memcpy(request.prefix + 2 + CENSUS_TOKEN_LENGTH, dedup_id, CENSUS_ID_LENGTH);
+	if (lease) {
+		memcpy(request.prefix + request.prefix_length, lease->id, CENSUS_ID_LENGTH);
+		request.prefix_length += CENSUS_ID_LENGTH;
+		const uint32_t length = (uint32_t) ZSTR_LEN(report);
+		request.prefix[request.prefix_length++] = (unsigned char) (length >> 24);
+		request.prefix[request.prefix_length++] = (unsigned char) (length >> 16);
+		request.prefix[request.prefix_length++] = (unsigned char) (length >> 8);
+		request.prefix[request.prefix_length++] = (unsigned char) length;
+		request.report = report;
+	}
+	census_upload_status status = census_exchange_once(root, remote, &request, reply);
+	if (status == CENSUS_UPLOAD_UNAVAILABLE && php_cli_census_receiver_available(root, remote)) {
 		unsigned char random = 0;
 		if (php_random_bytes_silent(&random, sizeof(random)) == SUCCESS) {
 			const struct timespec delay = {.tv_nsec = (25 + random % 100) * 1000000L};
 			nanosleep(&delay, NULL);
 		}
-		status = census_exchange_once(root, token, dedup_id, lease, report, reply);
+		status = census_exchange_once(root, remote, &request, reply);
 	}
+	ZEND_SECURE_ZERO(request.prefix, sizeof(request.prefix));
 	return status;
 }
-#else
-bool php_cli_census_receiver_available(int root)
-{
-	return false;
-}
-
-census_upload_status php_cli_census_exchange(int root, const unsigned char token[CENSUS_TOKEN_LENGTH],
-		const char *dedup_id, const census_upload_slot *lease, const zend_string *report, census_upload_slot *reply)
-{
-	return CENSUS_UPLOAD_UNAVAILABLE;
-}
-#endif

@@ -1192,7 +1192,11 @@ err:
 /* }}} */
 
 /* {{{ do_php_cli */
+#ifdef PHP_CENSUS_HTTPS_ENDPOINT
+int php_cli_with_census_remote(int argc, char *argv[], const census_remote_transport *remote)
+#else
 PHP_CLI_API int do_php_cli(int argc, char *argv[])
+#endif
 {
 #if defined(PHP_WIN32)
 	int num_args;
@@ -1212,6 +1216,9 @@ PHP_CLI_API int do_php_cli(int argc, char *argv[])
 	sapi_module_struct *sapi_module_ptr = &cli_sapi_module;
 #ifndef PHP_WIN32
 	bool census_mode;
+# ifndef PHP_CENSUS_HTTPS_ENDPOINT
+	const census_remote_transport *const remote = NULL;
+# endif
 #endif
 
 	/*
@@ -1378,7 +1385,7 @@ exit_loop:
 	zend_first_try {
 #ifndef PHP_WIN32
 		if (census_mode) {
-			exit_status = php_cli_census_run(argc - 2, argv + 2);
+			exit_status = php_cli_census_run(argc - 2, argv + 2, remote);
 		} else
 #endif
 		{
@@ -1424,4 +1431,10 @@ out:
 	cleanup_ps_args(argv);
 	return exit_status;
 }
+#ifdef PHP_CENSUS_HTTPS_ENDPOINT
+PHP_CLI_API int do_php_cli(int argc, char *argv[])
+{
+	return php_cli_with_census_remote(argc, argv, NULL);
+}
+#endif
 /* }}} */

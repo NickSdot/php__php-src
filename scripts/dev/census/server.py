@@ -27,6 +27,8 @@ RETRY = 3
 PERIOD_BYTES = 7
 ID_BYTES = 64
 REPLY_BYTES = 1 + PERIOD_BYTES + ID_BYTES + 1
+REQUEST_HEADER_BYTES = 2 + TOKEN_BYTES + ID_BYTES
+SUBMIT_PREFIX_BYTES = REQUEST_HEADER_BYTES + ID_BYTES + 4
 
 
 def read_exact(peer, length, deadline):
@@ -53,28 +55,34 @@ def encode_reply(reply):
     return bytes([RETRY]) + period + bytes(ID_BYTES) + bytes([min(LEASE_SECONDS, reply["retry_after"])])
 
 
+def process_frame(receiver, read, frame_length=None):
+    """Decode one frame using a reader that returns exactly the requested bytes or raises EOFError."""
+    header = read(REQUEST_HEADER_BYTES)
+    protocol, operation = header[:2]
+    token = header[2:2 + TOKEN_BYTES]
+    dedup_id = header[2 + TOKEN_BYTES:].decode("ascii")
+    if operation == PREFLIGHT:
+        if frame_length is not None and frame_length != REQUEST_HEADER_BYTES:
+            raise InvalidRequest("Invalid Census preflight length")
+        return encode_reply(receiver.preflight(protocol, token, dedup_id))
+    if operation != SUBMIT:
+        raise InvalidRequest("Unsupported Census operation")
+    authenticate(protocol, token, dedup_id)
+    lease = read(ID_BYTES).decode("ascii")
+    if not HEX_ID.fullmatch(lease):
+        raise InvalidRequest("Invalid Census lease")
+    length = int.from_bytes(read(4), "big")
+    if (not 0 < length <= receiver.contract.limits["report_bytes"]
+            or (frame_length is not None and frame_length != SUBMIT_PREFIX_BYTES + length)):
+        raise InvalidReport("Invalid Census report")
+    report = read(length)
+    return encode_reply(receiver.submit(protocol, token, dedup_id, lease, report))
+
+
 def handle(receiver, peer):
     deadline = time.monotonic() + 3
     try:
-        header = read_exact(peer, 2 + TOKEN_BYTES + ID_BYTES, deadline)
-        protocol, operation = header[:2]
-        token = header[2:2 + TOKEN_BYTES]
-        dedup_id = header[2 + TOKEN_BYTES:].decode("ascii")
-        if operation == PREFLIGHT:
-            reply = receiver.preflight(protocol, token, dedup_id)
-        elif operation == SUBMIT:
-            authenticate(protocol, token, dedup_id)
-            lease = read_exact(peer, ID_BYTES, deadline).decode("ascii")
-            if not HEX_ID.fullmatch(lease):
-                raise InvalidRequest("Invalid Census lease")
-            length = int.from_bytes(read_exact(peer, 4, deadline), "big")
-            if not 0 < length <= receiver.contract.limits["report_bytes"]:
-                raise InvalidReport("Invalid Census report")
-            report = read_exact(peer, length, deadline)
-            reply = receiver.submit(protocol, token, dedup_id, lease, report)
-        else:
-            raise InvalidRequest("Unsupported Census operation")
-        response = encode_reply(reply)
+        response = process_frame(receiver, lambda length: read_exact(peer, length, deadline))
     except (EOFError, OSError, UnicodeError, InvalidRequest, InvalidReport, sqlite3.Error):
         response = bytes(REPLY_BYTES)
     try:

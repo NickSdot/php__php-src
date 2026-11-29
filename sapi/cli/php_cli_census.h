@@ -22,6 +22,9 @@ enum {
 	CENSUS_PERIOD_LENGTH = 7,
 	CENSUS_TOKEN_LENGTH = 32,
 	CENSUS_ID_LENGTH = 64,
+	CENSUS_REQUEST_HEADER_LENGTH = 2 + CENSUS_TOKEN_LENGTH + CENSUS_ID_LENGTH,
+	CENSUS_REQUEST_PREFIX_LENGTH = CENSUS_REQUEST_HEADER_LENGTH + CENSUS_ID_LENGTH + 4,
+	CENSUS_REPLY_LENGTH = 1 + CENSUS_PERIOD_LENGTH + CENSUS_ID_LENGTH + 1,
 };
 
 typedef enum {
@@ -35,6 +38,17 @@ typedef struct {
 	char period[CENSUS_PERIOD_LENGTH + 1];
 	char id[CENSUS_ID_LENGTH + 1];
 } census_upload_slot;
+
+typedef struct {
+	unsigned char prefix[CENSUS_REQUEST_PREFIX_LENGTH];
+	size_t prefix_length;
+	const zend_string *report;
+} census_upload_request;
+
+typedef struct {
+	const char *endpoint;
+	bool (*exchange)(const census_upload_request *request, unsigned char reply[CENSUS_REPLY_LENGTH]);
+} census_remote_transport;
 
 enum {
 	CENSUS_ARG_OMITTED,
@@ -655,10 +669,16 @@ bool php_cli_census_write_json(zval *document);
 bool php_cli_census_collect(const char *path, const char *period, const char *dedup_id, zval *report);
 bool php_cli_census_valid_period(const char *period);
 bool php_cli_census_valid_id(const char *id);
-bool php_cli_census_receiver_available(int root);
-census_upload_status php_cli_census_exchange(int root, const unsigned char token[CENSUS_TOKEN_LENGTH],
-	const char *dedup_id, const census_upload_slot *lease, const zend_string *report, census_upload_slot *reply);
-int php_cli_census_workflow(int argc, char *const argv[]);
-int php_cli_census_run(int argc, char *const argv[]);
+bool php_cli_census_receiver_available(int root, const census_remote_transport *remote);
+census_upload_status php_cli_census_exchange(int root, const census_remote_transport *remote,
+	const unsigned char token[CENSUS_TOKEN_LENGTH], const char *dedup_id, const census_upload_slot *lease,
+	const zend_string *report, census_upload_slot *reply);
+int php_cli_census_workflow(int argc, char *const argv[], const census_remote_transport *remote);
+int php_cli_census_run(int argc, char *const argv[], const census_remote_transport *remote);
+
+#ifdef PHP_CENSUS_HTTPS_ENDPOINT
+extern const census_remote_transport php_cli_census_https;
+int php_cli_with_census_remote(int argc, char *argv[], const census_remote_transport *remote);
+#endif
 
 #endif
