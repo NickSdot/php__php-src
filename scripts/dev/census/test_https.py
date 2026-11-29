@@ -38,12 +38,13 @@ def prepare(directory):
     openssl("req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Census Test CA",
             "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
             "-addext", "subjectKeyIdentifier=hash", "-keyout", "ca.key", "-out", "ca.pem")
-    for name, address in (("trusted", "127.0.0.1"), ("wrong-host", "127.0.0.2")):
+    for name, identity in (("trusted", "IP:127.0.0.1"), ("wrong-host", "IP:127.0.0.2"),
+                           ("upstream", "DNS:census-receiver.test")):
         request = f"{name}.csr"
         extensions = directory / f"{name}.ext"
         extensions.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
                               "extendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n"
-                              f"subjectAltName=IP:{address}\n")
+                              f"subjectAltName={identity}\n")
         openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=Census Test Server",
                 "-keyout", f"{name}.key", "-out", request)
         openssl("x509", "-req", "-days", "2", "-in", request, "-CA", "ca.pem", "-CAkey", "ca.key",

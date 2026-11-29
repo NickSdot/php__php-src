@@ -8,9 +8,9 @@ and writes JSON to stdout without opening persistent Census state. `status`
 shows the selected application's mode, local and accepted periods, coverage,
 and next due period. `off` stops scheduled collection and revokes consent.
 `local` revokes consent while keeping local collection enabled. The `on`
-mode records per-application consent and can submit to the private local
-receiver in this proof. A scan started after preflight rechecks consent
-before it sends. A current receipt skips source scanning and the connection.
+mode records consent for the selected application and receiver. A scan
+started after preflight rechecks consent before it sends. A current receipt
+skips source scanning and the connection.
 
 The [coverage audit](../../RFC_COVERAGE.md) traces report facts and known
 limits to individual proposal items. A report contains the PHP version,
@@ -25,9 +25,9 @@ targets and reflect adoption, build, grammar, and coverage bias.
 
 The client generates a random token for each selected target and retains it
 in private per-user state. The receiver authenticates the monthly preflight
-and submission with that token through the private socket. It validates a
-complete report against one trusted build contract and enforces uniqueness
-on the deduplication ID and its own UTC month. The ID is a domain-separated
+and submission with that token through the owner-only socket or HTTPS. It
+validates a complete report against one trusted build contract and enforces
+uniqueness on the deduplication ID and its own UTC month. The ID is a domain-separated
 digest of the token and can link submissions across months. A PHP rebuild,
 target symlink release switch, or retry can reuse the same monthly slot.
 Independent installations can have different tokens for the same source.
@@ -180,6 +180,42 @@ The TLS terminator still observes network addresses and timing. The token
 authenticates possession of a monthly slot key. A sender can generate new
 tokens, so connection limits and monthly deduplication alone do not prevent
 fabricated contributions.
+
+## Reference gateway
+
+The [loopback Nginx configuration](../../scripts/dev/census/nginx.conf)
+accepts TLS on port 37419 and verifies the CA and DNS identity of the TLS
+receiver on port 37420. It accepts `POST /census` with a fixed length, caps
+the request at 4 MiB plus the submission prefix, streams it to the receiver,
+and leaves retry decisions to the native client. It forwards the framing
+headers and sets fixed upstream `Host` and `Connection` values. Responses
+carry `no-store`.
+The gateway discards access and error logs in this reference configuration.
+[Nginx proxy configuration](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
+
+The reference limits use one shared service key. They allow five requests
+per second with a burst of eight and four simultaneous requests whose
+headers have arrived. Nginx answers excess rate with `429` and excess
+concurrency with `503`. The account or address of the requester plays no
+part in these limits. Choose deployment capacity and connection protections
+for the actual edge, including connections that have yet to send headers.
+[Nginx request limits](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)
+[Nginx connection limits](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html)
+
+Run the test with the loopback PHP binary and certificate directory from
+the [HTTPS client instructions](#optional-https-client). It prepares a
+separate upstream CA, launches the gateway and receiver, and verifies
+native receipt recovery, upstream certificate rejection, header filtering,
+streaming, limits and empty process logs.
+
+```sh
+python3 -B scripts/dev/census/test_gateway.py \
+  "$(command -v nginx)" "$https_php_cli" "$census_tls_test/certs"
+```
+
+The public rollout still needs the chosen TLS and network topology,
+deployment-specific limits, and an audit of logging, tracing, temporary
+storage and backups at every layer that can see report data.
 
 ## Retention and access
 

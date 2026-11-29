@@ -430,6 +430,14 @@ request deadlines. On both macOS and Linux arm64, `0846716fc81` passed all
 seven ingress, 18 receiver, eight Unix socket and nine native HTTPS tests.
 [Receiver and retention commands](docs/census/RELEASE_REVIEW.md#https-receiver)
 
+The loopback Nginx gateway verifies TLS on both hops, streams bounded
+frames, filters incoming identity headers, and limits request rate and
+concurrent work using a shared service key. The five gateway tests passed
+on macOS arm64 with Nginx 1.31.8. They exercised native receipt recovery
+after restart, upstream hostname and CA rejection, streaming without body
+spooling, aggregate limits, and empty gateway and receiver process logs.
+[Gateway configuration and test](docs/census/RELEASE_REVIEW.md#reference-gateway)
+
 ## Proposal audit
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
