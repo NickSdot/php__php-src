@@ -50,10 +50,18 @@ source after associating the logical path with the saved token and receipt.
 ```
 
 The current resource measurements used a separate CLI process for each
-export and report candidate source bytes. Kernel-level bytes read remain
-unmeasured. The implementation status records the warm and first-run
-measurements, comparison with ordinary CLI execution, and build variants.
+export. A dedicated additional run counts the bytes returned by `read()`
+under the fixture root. Use fixed inputs because the harness requires
+identical reports across runs. The implementation status records first and
+warm timings, peak memory, fixture bytes read, JSON and gzip sizes, and
+the comparison with ordinary CLI execution.
 [Resource measurements](../../IMPLEMENTATION_STATUS.md#resource-measurements)
+
+```sh
+python3 -B scripts/dev/census/measure_export.py "$php_cli" \
+  "procedural=$procedural_fixture" "framework=$framework_fixture" \
+  "monorepo=$monorepo_fixture" "generated=$generated_fixture"
+```
 
 | Platform | Current evidence |
 | --- | --- |

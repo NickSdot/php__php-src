@@ -290,33 +290,38 @@ unresolved calls and skipped files.
 
 ## Resource measurements
 
-Measured `fcbcac69a8e` on macOS arm64. Each export used a separate CLI
-process. The first export followed fixture preparation. The OS file cache
-was left in place. Warm wall time and peak RSS are medians of the following
-three exports. Candidate bytes total the staged PHP files, including files
-later skipped by traversal or parser limits. OS-level bytes read remain
-unmeasured.
+Measured the CLI from `cc9f54fad82` on macOS arm64. Each export used a
+separate process. The OS file cache was left in place. Warm wall time and
+peak RSS are medians of three runs after the first. Candidate bytes total
+the staged PHP files. The read probe counts successful `read()` bytes under
+the fixture root, including Composer and INI inputs and repeated reads.
+It measures bytes delivered to the process. Physical disk traffic depends
+on cache and filesystem behavior. The probe ran separately from the timings
+and produced an identical report.
 
-| Tree | PHP files | Candidate bytes | First export | Warm export | Peak RSS | JSON bytes | Gzip bytes |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Small procedural fixture | 30 | 2,060 | 0.073 s | 0.062 s | 28.30 MiB | 7,457 | 1,533 |
-| Laravel.io source | 453 | 727,860 | 0.126 s | 0.087 s | 30.77 MiB | 82,990 | 4,301 |
-| Laravel.io with dependencies | 16,105 | 80,236,523 | 2.837 s | 1.189 s | 39.39 MiB | 1,852,405 | 48,030 |
-| Synthetic monorepo | 3,200 | 347,600 | 0.125 s | 0.126 s | 28.33 MiB | 7,012 | 1,469 |
-| Generated-code boundaries | 4 | 9,192,630 | 0.071 s | 0.071 s | 37.34 MiB | 6,197 | 1,334 |
+| Tree | PHP files | Candidate bytes | Fixture bytes read | First export | Warm export | Warm peak RSS | JSON bytes | Gzip bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small procedural fixture | 30 | 2,050 | 2,050 | 0.090 s | 0.059 s | 28.05 MiB | 9,175 | 1,885 |
+| Laravel.io source | 453 | 727,860 | 1,299,693 | 0.104 s | 0.082 s | 30.86 MiB | 85,593 | 4,515 |
+| Laravel.io with dependencies | 16,105 | 80,236,523 | 81,284,576 | 4.014 s | 1.231 s | 39.28 MiB | 1,854,181 | 41,669 |
+| Synthetic monorepo | 3,200 | 370,000 | 370,000 | 0.304 s | 0.125 s | 28.33 MiB | 8,900 | 1,835 |
+| Generated-code boundaries | 4 | 9,156,446 | 767,827 | 0.061 s | 0.064 s | 28.98 MiB | 8,025 | 1,701 |
 
 The generated-code sample included two parsed files, one file above the
 lexer-event limit and one above the read-size limit. The monorepo sample
-used 40 directories with 80 short class files each.
+used 40 directories with 80 short class files each. The procedural control
+read each source file once. A separate control with a 21-byte PHP file,
+an oversized candidate, and a symlink reported exactly 21 bytes read.
 
-The upstream baseline and the feature CLI used identical configure flags.
-The unstripped binary grew from 28,863,280 to 28,965,040 bytes. Across 120
-alternating pairs of `-n -r 'echo 42;'`, median times were 55.357 ms for the
-baseline and 55.135 ms for the feature. The median difference within a
-pair was −0.109 ms. Across 32 pairs that ran an eight-million-iteration PHP
-loop, the medians were 99.567 ms and 99.311 ms, with a median paired
-difference of 0.003 ms. Both variants completed identical workloads. These
-are measurements on one host.
+The pinned upstream baseline and `cc9f54fad82` used the same configure
+flags with separate installation prefixes. The unstripped CLI grew from
+28,863,280 to 28,987,312 bytes. Across 120 alternating pairs of
+`-n -r 'echo 42;'`, median times were 57.929 ms for the baseline and
+57.623 ms for the feature, with a median paired difference of 0.016 ms.
+Across 32 pairs with an eight-million-iteration PHP loop, the medians were
+92.532 ms and 93.031 ms, with a median paired difference of −0.264 ms.
+Both variants completed identical workloads. These are measurements on
+one host.
 
 ## Reference submission receiver
 
