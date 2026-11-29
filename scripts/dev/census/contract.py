@@ -255,12 +255,14 @@ class ReportContract:
             signature = signatures[name] or []
             selectors = self.rules["function_selectors"].get(name, {}) if family == "functions" else {}
             serialized = family == "functions" and name == "unserialize"
+            output_callback = family == "functions" and name == "ob_start"
+            reflected = self.vocabulary["reflection_methods"].get(name) if family == "methods" else None
             keys = ("count", "resolution", "arguments", "result_use")
             if family == "methods":
                 keys += ("receiver",)
             seen = set()
             for raw_call in calls:
-                optional = ("guard", "relations") if family == "functions" and name == "ob_start" else ("guard",)
+                optional = ("guard", "relations") if output_callback or reflected else ("guard",)
                 call = fields(raw_call, keys, optional)
                 self.count(call["count"], positive=True)
                 catalogued_only = catalogue and not catalogue["registered"]
@@ -269,11 +271,16 @@ class ReportContract:
                 if "guard" in call:
                     require(not catalogued_only)
                     choice(call["guard"], guards)
+                    if call["guard"] == "member_exists":
+                        require(reflected == "constant" and name != "ReflectionClass::hasConstant" and "relations" in call)
                 if family == "methods":
                     require(call["receiver"] == name.split("::", 1)[0])
                 self.arguments(call["arguments"], signature, selectors, serialized)
                 if "relations" in call:
-                    self.output_callback(call)
+                    if output_callback:
+                        self.output_callback(call)
+                    else:
+                        self.reflected_member(call, reflected)
                 self.add_tuple(seen, call)
         return shapes
 
@@ -290,6 +297,22 @@ class ReportContract:
         require(observed and observed == sorted(observed, key=allowed.index))
         for key in ("direct_output", "transitive_output", "fallthrough"):
             require(effect[key] is None or type(effect[key]) is bool)
+
+    def reflected_member(self, call, kind):
+        relations = sequence(call["relations"], 1)
+        require(len(relations) == 1)
+        member = fields(relations[0], ("kind", "member_static", "object_relation", "member_exists", "default_value"))
+        require(member["kind"] == "reflected_member")
+        for key in ("member_static", "member_exists"):
+            require(member[key] is None or type(member[key]) is bool)
+        relation = choice(member["object_relation"], self.vocabulary["object_relations"])
+        default = choice(member["default_value"], self.vocabulary["member_defaults"])
+        if kind == "constant":
+            require(member["member_static"] is True and relation == "unknown" and default == "unknown")
+        elif member["member_exists"] is not True:
+            require(member["member_static"] is None and relation == "unknown" and default == "unknown")
+        if relation != "unknown":
+            require(kind == "property_setter" and call["arguments"][0].get("types") == ["object"])
 
     def arguments(self, value, signature, selectors, serialized=False):
         arguments = sequence(value, self.limits["call_arguments"])

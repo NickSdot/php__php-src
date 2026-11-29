@@ -404,9 +404,11 @@ static const char *const census_guard_names[CENSUS_GUARD_COUNT] = {
 	[CENSUS_GUARD_FUNCTION_EXISTS] = "function_exists",
 	[CENSUS_GUARD_EXTENSION_LOADED] = "extension_loaded",
 	[CENSUS_GUARD_CLASS_EXISTS] = "class_exists",
+	[CENSUS_GUARD_MEMBER_EXISTS] = "member_exists",
 };
 
 static void census_report_callback(zval *call, const census_callback_effect *effect);
+static void census_report_reflection(zval *call, const census_reflection_member *member);
 
 static void census_report_calls(zval *functions, zval *methods, const census_source_facts *facts)
 {
@@ -432,6 +434,7 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		const uint8_t flags = (uint8_t) ZSTR_VAL(key)[name_length + 3];
 		const bool catalogued = (flags & CENSUS_CALL_CATALOGUE) != 0;
 		const bool has_callback = (flags & CENSUS_CALL_CALLBACK) != 0;
+		const bool has_reflection = (flags & CENSUS_CALL_REFLECTION) != 0;
 		census_call_parameters parameters;
 		if (catalogued) {
 			const char *method = separator + 2;
@@ -453,7 +456,7 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 			parameters = php_cli_census_runtime_parameters(signature);
 		}
 		const size_t effect_offset = name_length + 1 + CENSUS_CALL_HEADER_BYTES;
-		const size_t argument_offset = effect_offset + (has_callback ? sizeof(census_callback_effect) : 0);
+		const size_t argument_offset = effect_offset + (has_callback || has_reflection ? sizeof(census_call_relation) : 0);
 		const char *argument_bytes = ZSTR_VAL(key) + argument_offset;
 		const size_t argument_count = (ZSTR_LEN(key) - argument_offset) / sizeof(census_call_argument);
 		zval arguments, row;
@@ -484,9 +487,13 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 			add_assoc_stringl(&row, "receiver", name, separator - name);
 		}
 		if (has_callback) {
-			census_callback_effect effect;
-			memcpy(&effect, ZSTR_VAL(key) + effect_offset, sizeof(effect));
-			census_report_callback(&row, &effect);
+			census_call_relation relation;
+			memcpy(&relation, ZSTR_VAL(key) + effect_offset, sizeof(relation));
+			census_report_callback(&row, &relation.callback);
+		} else if (has_reflection) {
+			census_call_relation relation;
+			memcpy(&relation, ZSTR_VAL(key) + effect_offset, sizeof(relation));
+			census_report_reflection(&row, &relation.reflection);
 		}
 		zval *calls = zend_hash_str_find(Z_ARRVAL_P(entry), ZEND_STRL("calls"));
 		add_next_index_zval(calls, &row);
@@ -682,6 +689,34 @@ static void census_report_callback(zval *call, const census_callback_effect *eff
 	add_assoc_zval(call, "relations", &relations);
 }
 
+static const char *const census_object_relations[CENSUS_OBJECT_RELATION_COUNT] = {
+	[CENSUS_OBJECT_RELATION_UNKNOWN] = "unknown",
+	[CENSUS_OBJECT_RELATION_SAME_CLASS] = "same_class",
+	[CENSUS_OBJECT_RELATION_SUBCLASS] = "subclass",
+	[CENSUS_OBJECT_RELATION_UNRELATED] = "unrelated_class",
+};
+
+static const char *const census_member_defaults[CENSUS_MEMBER_DEFAULT_COUNT] = {
+	[CENSUS_MEMBER_DEFAULT_UNKNOWN] = "unknown",
+	[CENSUS_MEMBER_DEFAULT_ABSENT] = "absent",
+	[CENSUS_MEMBER_DEFAULT_IMPLICIT_NULL] = "implicit_null",
+	[CENSUS_MEMBER_DEFAULT_EXPLICIT] = "explicit",
+};
+
+static void census_report_reflection(zval *call, const census_reflection_member *member)
+{
+	zval row, relations;
+	array_init(&row);
+	add_assoc_string(&row, "kind", "reflected_member");
+	census_report_evidence(&row, "member_static", member->member_static);
+	add_assoc_string(&row, "object_relation", census_object_relations[member->object_relation]);
+	census_report_evidence(&row, "member_exists", member->member_exists);
+	add_assoc_string(&row, "default_value", census_member_defaults[member->default_value]);
+	array_init(&relations);
+	add_next_index_zval(&relations, &row);
+	add_assoc_zval(call, "relations", &relations);
+}
+
 static void census_report_array_offsets(zval *rows, const census_source_facts *facts)
 {
 	array_init(rows);
@@ -826,6 +861,8 @@ void php_cli_census_report_rules(zval *report)
 	CENSUS_ADD_NAMES("attribute_targets", census_attribute_targets);
 	CENSUS_ADD_NAMES("offset_operations", census_offset_operations);
 	CENSUS_ADD_NAMES("offset_types", census_offset_types);
+	CENSUS_ADD_NAMES("object_relations", census_object_relations);
+	CENSUS_ADD_NAMES("member_defaults", census_member_defaults);
 	CENSUS_ADD_NAMES("increment_operators", census_increment_operators);
 	census_add_names(&vocabulary, "increment_traits", census_increment_traits + 1, CENSUS_INCREMENT_TRAITS - 1);
 	census_add_names(&vocabulary, "guards", census_guard_names + 1, CENSUS_GUARD_COUNT - 1);
@@ -851,6 +888,7 @@ void php_cli_census_report_rules(zval *report)
 	php_cli_census_ini_domains(&ini);
 	add_assoc_zval(&vocabulary, "ini_domains", &ini);
 	php_cli_census_extension_catalogue(&vocabulary);
+	php_cli_census_reflection_rules(&vocabulary);
 	add_assoc_zval(report, "report_vocabulary", &vocabulary);
 
 	array_init(&limits);

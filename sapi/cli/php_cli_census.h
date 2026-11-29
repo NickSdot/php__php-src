@@ -101,6 +101,7 @@ enum {
 enum {
 	CENSUS_CALL_CALLBACK = 1 << 0,
 	CENSUS_CALL_CATALOGUE = 1 << 1,
+	CENSUS_CALL_REFLECTION = 1 << 2,
 };
 
 enum {
@@ -351,6 +352,43 @@ typedef struct {
 	uint8_t fallthrough;
 } census_callback_effect;
 
+typedef enum {
+	CENSUS_OBJECT_RELATION_UNKNOWN,
+	CENSUS_OBJECT_RELATION_SAME_CLASS,
+	CENSUS_OBJECT_RELATION_SUBCLASS,
+	CENSUS_OBJECT_RELATION_UNRELATED,
+	CENSUS_OBJECT_RELATION_COUNT,
+} census_object_relation;
+
+typedef enum {
+	CENSUS_MEMBER_DEFAULT_UNKNOWN,
+	CENSUS_MEMBER_DEFAULT_ABSENT,
+	CENSUS_MEMBER_DEFAULT_IMPLICIT_NULL,
+	CENSUS_MEMBER_DEFAULT_EXPLICIT,
+	CENSUS_MEMBER_DEFAULT_COUNT,
+} census_member_default;
+
+typedef struct {
+	uint8_t member_static;
+	uint8_t object_relation;
+	uint8_t member_exists;
+	uint8_t default_value;
+} census_reflection_member;
+
+typedef enum {
+	CENSUS_REFLECTION_NONE,
+	CENSUS_REFLECTION_CONSTANT,
+	CENSUS_REFLECTION_PROPERTY_DEFAULT,
+	CENSUS_REFLECTION_PROPERTY_SETTER,
+} census_reflection_kind;
+
+typedef union {
+	census_callback_effect callback;
+	census_reflection_member reflection;
+} census_call_relation;
+
+_Static_assert(sizeof(census_call_relation) == 4, "Unexpected padding in Census call relation");
+
 enum {
 	CENSUS_INCREMENT,
 	CENSUS_DECREMENT,
@@ -370,6 +408,7 @@ typedef enum {
 	CENSUS_GUARD_FUNCTION_EXISTS,
 	CENSUS_GUARD_EXTENSION_LOADED,
 	CENSUS_GUARD_CLASS_EXISTS,
+	CENSUS_GUARD_MEMBER_EXISTS,
 	CENSUS_GUARD_COUNT,
 } census_guard;
 
@@ -535,6 +574,8 @@ const census_catalogue_method *php_cli_census_catalogue_method(const char *recei
 	const char *method, size_t method_length);
 const char *php_cli_census_catalogue_constant(const zend_string *receiver, const zend_string *member);
 void php_cli_census_catalogue_rules(zval *methods, zval *class_constants, zval *method_catalogue, zval *constant_catalogue);
+census_reflection_kind php_cli_census_reflection_method(const zend_class_entry *receiver, const zend_internal_function *method);
+void php_cli_census_reflection_rules(zval *vocabulary);
 bool php_cli_census_class_constant(const zend_class_entry *ce, zend_string *name);
 const zend_property_info *php_cli_census_property(const zend_class_entry *ce, zend_string *name);
 zend_string *php_cli_census_property_name(const zend_class_entry *ce, const zend_string *name);

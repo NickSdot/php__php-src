@@ -63,6 +63,17 @@ static receivers. Predefined variable facts count exact spellings and access
 context. They express source occurrences. A variable's runtime definition
 depends on scope and SAPI.
 
+Reflection facts link the call to its member's existence, staticness,
+default and the target object's class relation when the source supports it.
+The scanner reads registered declarations or directly indexed file-local
+declarations. It recognizes direct construction and adjacent reflector
+assignments. For a simple `hasConstant` branch it checks the same reflector
+and constant name at the first statement. It leaves later mutations and
+dynamic targets unresolved. A file-local property inherited through an
+unresolved parent or trait keeps unknown existence and defaults. A
+fully qualified parent chain can prove subclass compatibility. Only
+categories appear in the report.
+
 Stream wrapper facts retain only the canonical scheme from literal path
 operands in selected filesystem APIs and include expressions. The scanner
 reads the registered scheme table without invoking wrappers. Stream filter
@@ -380,21 +391,20 @@ The public transport and logging review remains open.
 ## Proposal audit
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
-observations and remaining limits. It records 44 verified subsets,
-61 partial observations and two unavailable observations across the tested
-macOS builds.
+observations and remaining limits. It records 46 verified subsets and
+61 partial observations across the tested macOS builds.
 The public probes exercised 143 call targets, 27 symbol reads and 24 named
 argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 28 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 29 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
   constant declaration pairs, declaration and property facts, consent
   changes, release switching, snapshot rotation, PSR-4 path and case checks, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 28 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 29 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
@@ -406,7 +416,7 @@ argument shapes.
   Three PHPTs skipped because they need optional DOM or POSIX support.
   Census export and build rules also worked on that build. Its extension
   set excluded zlib and the optional sockets extension.
-- The same minimal configuration with Bzip2 enabled passed 25 PHPTs and
+- The same minimal configuration with Bzip2 enabled passed 26 PHPTs and
   all 12 receiver tests. Three PHPTs skipped for their optional extension
   requirements. Both Bzip2 selectors were present in the generated rules,
   and the PHPT verified their joint option types through both stream APIs.

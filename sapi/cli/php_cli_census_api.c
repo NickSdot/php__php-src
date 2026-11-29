@@ -266,6 +266,52 @@ static int census_compare_function_names(Bucket *left, Bucket *right)
 		ZSTR_VAL(right->key), ZSTR_LEN(right->key));
 }
 
+static const struct {
+	const char *receiver;
+	const char *method;
+	census_reflection_kind kind;
+} census_reflection_methods[] = {
+	{"ReflectionClass", "getConstant", CENSUS_REFLECTION_CONSTANT},
+	{"ReflectionClass", "getReflectionConstant", CENSUS_REFLECTION_CONSTANT},
+	{"ReflectionClass", "hasConstant", CENSUS_REFLECTION_CONSTANT},
+	{"ReflectionProperty", "getDefaultValue", CENSUS_REFLECTION_PROPERTY_DEFAULT},
+	{"ReflectionProperty", "hasDefaultValue", CENSUS_REFLECTION_PROPERTY_DEFAULT},
+	{"ReflectionProperty", "setValue", CENSUS_REFLECTION_PROPERTY_SETTER},
+	{"ReflectionProperty", "setRawValue", CENSUS_REFLECTION_PROPERTY_SETTER},
+};
+
+census_reflection_kind php_cli_census_reflection_method(const zend_class_entry *receiver, const zend_internal_function *method)
+{
+	for (size_t i = 0; i < sizeof(census_reflection_methods) / sizeof(census_reflection_methods[0]); i++) {
+		const char *class_name = census_reflection_methods[i].receiver;
+		const char *member = census_reflection_methods[i].method;
+		if (zend_string_equals_cstr(receiver->name, class_name, strlen(class_name))
+				&& zend_string_equals_cstr(method->function_name, member, strlen(member))) {
+			return census_reflection_methods[i].kind;
+		}
+	}
+	return CENSUS_REFLECTION_NONE;
+}
+
+void php_cli_census_reflection_rules(zval *vocabulary)
+{
+	static const char *const kinds[] = {
+		[CENSUS_REFLECTION_CONSTANT] = "constant",
+		[CENSUS_REFLECTION_PROPERTY_DEFAULT] = "property_default",
+		[CENSUS_REFLECTION_PROPERTY_SETTER] = "property_setter",
+	};
+	zval methods;
+	array_init(&methods);
+	for (size_t i = 0; i < sizeof(census_reflection_methods) / sizeof(census_reflection_methods[0]); i++) {
+		const char *receiver = census_reflection_methods[i].receiver;
+		const char *method = census_reflection_methods[i].method;
+		zend_string *name = zend_string_concat3(receiver, strlen(receiver), "::", 2, method, strlen(method));
+		add_assoc_string_ex(&methods, ZSTR_VAL(name), ZSTR_LEN(name), kinds[census_reflection_methods[i].kind]);
+		zend_string_release(name);
+	}
+	add_assoc_zval(vocabulary, "reflection_methods", &methods);
+}
+
 /* Canonical public names from the bundled extensions, including optional builds. */
 static const char *const census_extension_names[] = {
 	"Core", "FFI", "PDO", "PDO_ODBC", "Phar", "Reflection", "SPL", "SimpleXML", "Zend OPcache",

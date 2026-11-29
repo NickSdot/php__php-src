@@ -31,6 +31,7 @@ absent from the build.
 | [Output callbacks](sapi/cli/tests/census_output_callbacks.phpt) | Inline and named callback binding, aggregate return types, fallthrough, direct writes, one-hop output and unresolved effects |
 | [Serialized payloads](sapi/cli/tests/census_serialized_payloads.phpt) | Same-call literal grammar, nested uppercase-S tokens, opaque data, malformed input and parser limits |
 | [Source catalogue](sapi/cli/tests/census_method_catalogue.phpt) | Removed DOM method calls and callable references, legacy PDO constants and driver methods, replacement spellings and optional build coverage |
+| [Reflected members](sapi/cli/tests/census_reflected_members.phpt) | Member existence, same-reflector constant guards, property defaults and proven target class relations |
 
 Run the public probes with a built CLI.
 
@@ -88,8 +89,8 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-13 | disable_classes | Verified | A raw declaration distinguishes configured public class names, a bucket for other entries and unknown substitutions. Effectiveness on a particular PHP runtime remains outside the observation. |
 | PHP-8.5-14 | Reflection accessibility | Partial | Direct `ReflectionMethod` and `ReflectionProperty` calls expose their argument slot. Cast types and literal booleans are representable. Receiver inference stays bounded to direct construction. |
 | PHP-8.5-15 | Reflection nullability | Partial | `ReflectionParameter::allowsNull` on a proved receiver. Variable receiver and indirect use remain unknown. |
-| PHP-8.5-16 | Reflection constant lookup | Unavailable | The two public reflection methods have call shapes. Reflected target, member existence and a matching guard are unavailable. |
-| PHP-8.5-17 | Reflection property defaults | Partial | Public reflection calls and property declaration types and defaults are visible. Properties with typed absence, explicit defaults and implicit null are distinct. The reflected-member relation remains unresolved. |
+| PHP-8.5-16 | Reflection constant lookup | Verified | `getConstant` and `getReflectionConstant` retain existence for directly resolved native and file-local declarations. A simple `hasConstant` guard binds the same reflector and member at the first affected statement. Inherited file-local constants and dynamic operands can remain unknown. |
+| PHP-8.5-17 | Reflection property defaults | Partial | Direct reflection default queries retain the reflected declaration and its explicit, implicit-null or absent default category. The tuple leaves type information for explicitly initialized properties and unresolved inheritance open. |
 | PHP-8.5-18 | SPL object-backed arrays | Partial | Direct `ArrayObject` and `ArrayIterator` construction and `exchangeArray` argument slots. Types from runtime values and inferred receivers remain unknown. |
 | PHP-8.5-19 | SplObjectStorage aliases | Partial | Tested legacy and replacement method names on a proved receiver. Override relationships and variable receivers are unavailable. |
 | PHP-8.5-20 | Autoload unregistration | Partial | The two public autoload functions are recognized. Callback target classification and matching the prior registration are unavailable. |
@@ -150,7 +151,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.6-24 | Locale sort selector | Partial | Direct `SORT_LOCALE_STRING` reads and `sort` argument slots. The selector is uncoupled from the individual sort call. |
 | PHP-8.6-25 | metaphone | Verified | Direct and first-class callable use and an omitted optional argument. Unresolved unpacking remains unknown. |
 | PHP-8.6-26 | Dechunk filter | Partial | Literal `dechunk` attachment is distinguished from other registered filters. Filter selectors within `php://filter` URLs are unavailable. |
-| PHP-8.6-27 | Reflected property receiver | Unavailable | The two setters have registered call shapes. Reflected member staticness and receiver-class relationship are unavailable. |
+| PHP-8.6-27 | Reflected property receiver | Verified | The two setters retain staticness and same-class, subclass, unrelated or unknown relationships for supported object constructions. Dynamic operands and unresolved ancestry retain unknown. |
 | PHP-8.6-28 | Reflected static invocation | Partial | Confirmed reflection invocation methods have first-argument categories. The reflected method's own staticness is unavailable. |
 | PHP-8.6-29 | ArrayIterator members | Partial | The ten named members resolve on directly constructed ArrayIterator receivers. A variable's ArrayIterator/ArrayObject relationship stays unknown. |
 | PHP-8.6-30 | spl_classes | Verified | Confirmed direct and first-class callable use of `spl_classes`. Dynamic references stay unknown. |
