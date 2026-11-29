@@ -230,15 +230,17 @@ The comparison describes source placement. Effective loader order, custom
 autoloaders and symlink aliases remain outside this observation. Reports
 carry only the four count buckets.
 
-The public release catalogue currently contains `psr/log` 3.0.2, pinned to
-`f16e1d5863e37f8d8c2a01719f5b34baa2b714d3`. The rule fingerprints the
-regular files in the canonical archive in bytewise path order. Every file
-contributes its path length, path, content length and contents. Lengths are
-unsigned 64-bit big-endian values. Verification uses the opened package
-directory, with bounds on entry count, depth and total bytes. An exact match
-substitutes the public release for that package's standalone facts. A
-matched name with modified bytes is measured locally. A lock entry alone
-does not establish installation. [Public release](https://github.com/php-fig/log/tree/3.0.2)
+The [public release manifest](sapi/cli/census_composer_releases.json)
+defines five pinned public releases. It generates a 903-byte C header
+that ships with the CLI. The [release procedure](docs/census/RELEASE_REVIEW.md#composer-release-catalogue)
+checks the manifest, retained ZIPs, generated table and native rule output
+offline. The rule fingerprints each relative file path and its exact bytes,
+using bytewise path order and unsigned 64-bit big-endian lengths.
+Verification uses the opened package directory, with bounds on entry
+count, depth and total bytes. Exact matches substitute the public release
+for standalone package facts. The integration test verifies local
+measurement after a one-byte change or a generated PHP addition, and
+`locked_only` after package removal.
 
 ## Local lifecycle
 
@@ -282,9 +284,12 @@ The manifest and lockfile matched the original bytes.
 Installing the packages left the application facts and application coverage
 identical. The application's PSR-4 correspondence was `101-500`, with
 zero observations in each of the other three buckets. The dependency scan
-had observations in all four buckets. `psr/log` 3.0.2 progressed from `locked_only` to
-`verified_public`. Other dependencies contributed 297 function names and
-43 method names. Census recorded zero parse failures in either group.
+had observations in all four buckets. All five approved releases progressed
+from `locked_only` to `verified_public`, covering five of the 166 locked
+runtime packages. The five pinned distributions were 25,094 bytes total.
+The other dependencies contributed 296 function names and 46 method
+names on the build used for this check. Census recorded zero parse failures
+in either group. Both reports passed receiver contract validation.
 An independent PHP tokenizer counted 453 application PHP files and matched
 all eight cast spelling buckets. The report remains partial and includes
 unresolved calls and skipped files.
@@ -514,7 +519,6 @@ argument shapes.
 Native Linux testing has covered arm64. Linux on other CPU architectures
 and other POSIX systems remain unverified. The proposal audit lists the
 current limits on receiver, callback and value provenance, and on effective
-configuration and build-provider observations. Catalogue coverage is limited
-to the verified public artifact and the listed historical symbols. Public
-transport, operational logging and data retention policy remain release
-decisions.
+configuration and build-provider observations. The public package catalogue
+covers five pinned releases. Public rollout, durable archive storage,
+operational logging and data retention policy remain release decisions.

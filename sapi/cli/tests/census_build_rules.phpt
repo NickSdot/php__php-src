@@ -1,5 +1,5 @@
 --TEST--
-Census exports deterministic public function rules from the isolated build
+Census exports deterministic function and Composer rules from the isolated build
 --SKIPIF--
 <?php
 if (PHP_OS_FAMILY === 'Windows') {
@@ -47,6 +47,14 @@ foreach (['is_a', 'is_subclass_of', 'sprintf'] as $name) {
 var_dump($functions['is_a'][2]['default_expression']);
 var_dump($functions['is_subclass_of'][2]['default_expression']);
 var_dump($functions['sprintf'][1]['variadic']);
+
+$manifest = json_decode(file_get_contents(__DIR__ . '/../census_composer_releases.json'),
+    true, flags: JSON_THROW_ON_ERROR);
+foreach ($manifest as &$release) {
+    unset($release['repository']);
+}
+unset($release);
+var_dump($manifest === $rules['composer_releases']);
 ?>
 --EXPECT--
 bool(true)
@@ -56,4 +64,5 @@ bool(true)
 bool(false)
 string(5) "false"
 string(4) "true"
+bool(true)
 bool(true)

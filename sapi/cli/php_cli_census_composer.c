@@ -40,19 +40,13 @@ typedef struct {
 	const char *surface_sha256;
 } census_public_release;
 
+#include "census_composer_releases.h"
+
 struct census_psr4 {
 	HashTable prefixes;
 	size_t bases;
 	size_t bytes;
 	bool incomplete;
-};
-
-/* SHA-256 over the regular files in git archive, ordered by path bytes. */
-static const census_public_release census_public_releases[] = {
-	{
-		"psr/log", "3.0.2", "f16e1d5863e37f8d8c2a01719f5b34baa2b714d3",
-		"e82608716b18208b61281b930aa90e7ac9b65b3f7b96a34d990b32d828e46598",
-	},
 };
 
 enum {

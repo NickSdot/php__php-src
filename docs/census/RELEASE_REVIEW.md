@@ -100,6 +100,41 @@ The CLI locates the receiver through its own Census state root. The transport
 tests set up the corresponding disposable home and use the platform-specific
 state layout. On Linux, the client expects procfs for the private socket path.
 
+## Composer release catalogue
+
+Review package names, exact versions, public repositories, immutable source
+references and source-surface digests in the
+[manifest](../../sapi/cli/census_composer_releases.json). The first snapshot
+contains five releases observed in the pinned Laravel.io lockfile. The
+generated C table ships with the CLI. Normal builds and collection use it
+offline without Python or Composer. Receiver admission uses the catalogue
+exported by each trusted PHP binary.
+
+Keep the approved public distribution ZIPs in immutable release storage,
+named `<reference>.zip`. For each manifest entry, the pinned input is
+`https://codeload.github.com/<repository>/zip/<reference>`. Record and retain
+the manifest associated with each accepted build. Run these commands from
+the source tree when reviewing a catalogue change and before admitting a
+build that uses it.
+
+```sh
+python3 -B scripts/dev/census/catalogue.py generate
+python3 -B scripts/dev/census/catalogue.py check
+python3 -B scripts/dev/census/catalogue.py verify "$public_archives" --php "$php_cli"
+python3 -B scripts/dev/census/test_catalogue.py "$php_cli" "$public_archives"
+```
+
+The digest removes the ZIP's single enclosing directory. Within that root
+it hashes all regular relative paths and their exact bytes in bytewise path
+order. Each path and body is preceded by its length as an unsigned 64-bit
+big-endian integer. There are no per-file exclusions. Empty directories,
+permissions, timestamps and ZIP container metadata do not affect equality.
+Symlinks, special entries, duplicate paths and ambiguous names are refused.
+Verification is limited to 1,024 entries, 24 levels of directories and
+16 MiB of regular file contents. Added or modified files, including generated
+files and repository metadata, cause local measurement. The report carries
+only the approved name and exact version with its verification status.
+
 ## Optional HTTPS client
 
 A build can set a fixed endpoint with `--with-census-upload=URL`. The
