@@ -27,8 +27,8 @@ The client generates a random token for each selected target and retains it
 in private per-user state. The receiver authenticates the monthly preflight
 and submission with that token through the owner-only socket or HTTPS. It
 validates a complete report against one trusted build contract and enforces
-uniqueness on the deduplication ID and its own UTC month. The ID is a domain-separated
-digest of the token and can link submissions across months. A PHP rebuild,
+uniqueness on the deduplication ID and its own UTC month. The ID is a
+domain-separated digest of the token and can link submissions across months. A PHP rebuild,
 target symlink release switch, or retry can reuse the same monthly slot.
 Independent installations can have different tokens for the same source.
 The token proves possession and does not establish real-world project
@@ -206,7 +206,8 @@ Run the test with the loopback PHP binary and certificate directory from
 the [HTTPS client instructions](#optional-https-client). It prepares a
 separate upstream CA, launches the gateway and receiver, and verifies
 native receipt recovery, upstream certificate rejection, header filtering,
-streaming, limits and empty process logs.
+streaming, limits and empty process logs. All five cases passed with
+Nginx 1.31.8 on macOS arm64 and Nginx 1.24.0 on Ubuntu arm64.
 
 ```sh
 python3 -B scripts/dev/census/test_gateway.py \
@@ -286,6 +287,7 @@ client on each enabled platform.
 The deployment decision depends on whether the service may observe the
 submitting address and whether independently operated components are
 available. The local receiver supplies evidence for authorization, strict
-admission, transactional receipts and consent behavior. A public service
-would need its own concurrency limits, abuse controls, log audit, and
-transport failure tests.
+admission, transactional receipts and consent behavior. The loopback gateway
+supplies evidence for TLS validation, capacity limits and request privacy.
+The deployed service needs its own abuse policy and a test of the selected
+network, logging and storage layers.
