@@ -593,7 +593,7 @@ static const char *const census_offset_operations[CENSUS_OFFSET_OPERATIONS] = {
 	[CENSUS_OFFSET_REFERENCE] = "reference",
 	[CENSUS_OFFSET_KEY_EXISTS] = "array_key_exists",
 };
-static const char *const census_offset_types[CENSUS_OFFSET_TYPES] = {
+static const char *const census_offset_types[CENSUS_TYPE_COUNT] = {
 	[CENSUS_TYPE_UNKNOWN] = "unknown",
 	[CENSUS_TYPE_NULL] = "null",
 	[CENSUS_TYPE_BOOL] = "bool",
@@ -608,8 +608,8 @@ static void census_report_array_offsets(zval *rows, const census_source_facts *f
 {
 	array_init(rows);
 	for (size_t op = 0; op < CENSUS_OFFSET_OPERATIONS; op++) {
-		for (size_t container = 0; container < CENSUS_OFFSET_TYPES; container++) {
-			for (size_t key = 0; key < CENSUS_OFFSET_TYPES; key++) {
+		for (size_t container = 0; container < CENSUS_TYPE_COUNT; container++) {
+			for (size_t key = 0; key < CENSUS_TYPE_COUNT; key++) {
 				const size_t count = facts->array_offsets[op][container][key];
 				if (count == 0) {
 					continue;
@@ -631,12 +631,50 @@ static void census_report_array_offsets(zval *rows, const census_source_facts *f
 }
 
 static const char *const census_unavailable_families[] = {
-	"architecture", "increments", "constant_redeclarations", "guards",
+	"architecture", "constant_redeclarations", "guards",
 };
 static const char *const census_measured_families[] = {
 	"functions", "methods", "symbols", "class_name_resolution", "syntax",
-	"grouped_attributes", "array_offsets", "keyword_matches",
+	"grouped_attributes", "array_offsets", "increments", "keyword_matches",
 };
+
+static const char *const census_increment_operators[CENSUS_INCREMENT_OPERATORS] = {
+	[CENSUS_INCREMENT] = "++",
+	[CENSUS_DECREMENT] = "--",
+};
+
+static const char *const census_increment_traits[CENSUS_INCREMENT_TRAITS] = {
+	[CENSUS_INCREMENT_NUMERIC_STRING] = "numeric",
+	[CENSUS_INCREMENT_NONNUMERIC_STRING] = "nonnumeric",
+};
+
+static void census_report_increments(zval *rows, const census_source_facts *facts)
+{
+	array_init(rows);
+	for (size_t op = 0; op < CENSUS_INCREMENT_OPERATORS; op++) {
+		for (size_t type = 0; type < CENSUS_TYPE_COUNT; type++) {
+			for (size_t trait = 0; trait < CENSUS_INCREMENT_TRAITS; trait++) {
+				const size_t count = facts->increments[op][type][trait];
+				if (!count) {
+					continue;
+				}
+				zval row, types, traits;
+				array_init(&row);
+				array_init(&types);
+				array_init(&traits);
+				add_next_index_string(&types, census_offset_types[type]);
+				if (trait != CENSUS_INCREMENT_NO_TRAIT) {
+					add_next_index_string(&traits, census_increment_traits[trait]);
+				}
+				add_assoc_string(&row, "operator", census_increment_operators[op]);
+				add_assoc_string(&row, "count", php_cli_census_bucket(count));
+				add_assoc_zval(&row, "operand_types", &types);
+				add_assoc_zval(&row, "traits", &traits);
+				add_next_index_zval(rows, &row);
+			}
+		}
+	}
+}
 
 static void census_add_names(zval *target, const char *key, const char *const *names, size_t count)
 {
@@ -664,6 +702,8 @@ void php_cli_census_report_rules(zval *report)
 	CENSUS_ADD_NAMES("attribute_targets", census_attribute_targets);
 	CENSUS_ADD_NAMES("offset_operations", census_offset_operations);
 	CENSUS_ADD_NAMES("offset_types", census_offset_types);
+	CENSUS_ADD_NAMES("increment_operators", census_increment_operators);
+	census_add_names(&vocabulary, "increment_traits", census_increment_traits + 1, CENSUS_INCREMENT_TRAITS - 1);
 	CENSUS_ADD_NAMES("measured_families", census_measured_families);
 	CENSUS_ADD_NAMES("unavailable_families", census_unavailable_families);
 #undef CENSUS_ADD_NAMES
@@ -731,6 +771,9 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 		zval array_offsets;
 		census_report_array_offsets(&array_offsets, &scan->facts);
 		add_assoc_zval(data, "array_offsets", &array_offsets);
+		zval increments;
+		census_report_increments(&increments, &scan->facts);
+		add_assoc_zval(data, "increments", &increments);
 
 		zval candidates;
 		census_report_keywords(&candidates, &scan->facts);

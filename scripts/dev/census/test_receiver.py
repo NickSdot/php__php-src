@@ -30,6 +30,8 @@ class ReceiverTest(unittest.TestCase):
                 let::class;
                 $rows = [(int) 1];
                 isset($rows[0]);
+                $numeric = '002';
+                ++$numeric;
                 stream_filter_append($stream, 'dechunk', params: []);
                 $function = strlen(...);
             """)
@@ -214,6 +216,7 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report["environment"]["ini"]["max_execution_time"].update({"value": 47}),
             lambda report: report["environment"]["ini"]["max_execution_time"].update({"value": False}),
             lambda report: report["application"]["keyword_matches"].update({"private": {"class_declaration": "1"}}),
+            lambda report: report["application"]["increments"][0].update({"operand_types": ["object"]}),
             lambda report: report["coverage"]["application"].update({"complete": True}),
         ):
             with self.subTest(mutator=mutator.__name__), self.assertRaises(InvalidReport):
@@ -223,6 +226,9 @@ class ReceiverTest(unittest.TestCase):
         report = json.loads(self.stored()[0][2])
         self.assertEqual(report["coverage"]["application"]["files_failed"], "1")
         self.assertFalse(report["coverage"]["application"]["complete"])
+        self.assertEqual(report["application"]["increments"], [{
+            "operator": "++", "count": "1", "operand_types": ["string"], "traits": ["numeric"],
+        }])
 
     def test_strict_json_and_compression_limits(self):
         lease = self.preflight()

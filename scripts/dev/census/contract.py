@@ -195,6 +195,7 @@ class ReportContract:
             self.count(count)
         self.grouped_attributes(group["grouped_attributes"])
         self.array_offsets(group["array_offsets"])
+        self.increments(group["increments"])
         keywords = fields(group["keyword_matches"], (), self.rules["keyword_candidates"])
         for contexts in keywords.values():
             matches = fields(contexts, (), self.rules["keyword_contexts"])
@@ -312,6 +313,22 @@ class ReportContract:
                 variants = sequence(row[key], 1)
                 require(len(variants) == 1)
                 choice(variants[0], types)
+            self.add_tuple(seen, row)
+
+    def increments(self, value):
+        seen = set()
+        operators = self.vocabulary["increment_operators"]
+        types = self.vocabulary["offset_types"]
+        traits = self.vocabulary["increment_traits"]
+        for row in sequence(value, len(operators) * (len(types) + len(traits))):
+            fields(row, ("count", "operator", "operand_types", "traits"))
+            self.count(row["count"], positive=True)
+            choice(row["operator"], operators)
+            operands = sequence(row["operand_types"], 1)
+            require(len(operands) == 1)
+            operand = choice(operands[0], types)
+            for trait in sequence(row["traits"], 1 if operand == "string" else 0):
+                choice(trait, traits)
             self.add_tuple(seen, row)
 
     @staticmethod

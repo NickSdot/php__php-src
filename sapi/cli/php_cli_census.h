@@ -320,11 +320,25 @@ typedef enum {
 	CENSUS_TYPE_STRING,
 	CENSUS_TYPE_ARRAY,
 	CENSUS_TYPE_OBJECT,
-	CENSUS_OFFSET_TYPES,
-} census_offset_type;
+	CENSUS_TYPE_COUNT,
+} census_value_type;
+
+enum {
+	CENSUS_INCREMENT,
+	CENSUS_DECREMENT,
+	CENSUS_INCREMENT_OPERATORS,
+};
+
+enum {
+	CENSUS_INCREMENT_NO_TRAIT,
+	CENSUS_INCREMENT_NUMERIC_STRING,
+	CENSUS_INCREMENT_NONNUMERIC_STRING,
+	CENSUS_INCREMENT_TRAITS,
+};
 
 typedef struct {
 	const zend_ast *parent;
+	const zend_ast *previous_statement;
 	census_offset_operation offset_operation;
 	uint32_t class_flags;
 	bool in_finally;
@@ -334,7 +348,8 @@ typedef struct {
 typedef struct {
 	size_t syntax[CENSUS_SYNTAX_COUNT];
 	size_t grouped_attributes[CENSUS_GROUPED_TARGETS][CENSUS_BUCKET_COUNT];
-	size_t array_offsets[CENSUS_OFFSET_OPERATIONS][CENSUS_OFFSET_TYPES][CENSUS_OFFSET_TYPES];
+	size_t array_offsets[CENSUS_OFFSET_OPERATIONS][CENSUS_TYPE_COUNT][CENSUS_TYPE_COUNT];
+	size_t increments[CENSUS_INCREMENT_OPERATORS][CENSUS_TYPE_COUNT][CENSUS_INCREMENT_TRAITS];
 	bool saw_strict_types;
 	size_t keyword_matches[CENSUS_KEYWORD_COUNT][CENSUS_KEYWORD_CONTEXT_COUNT][CENSUS_KEYWORD_CASE_COUNT];
 	size_t unresolved_calls;
