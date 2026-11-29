@@ -549,6 +549,42 @@ static void census_autoload(zval *result, const zval *manifest)
 	add_assoc_null(result, "custom");
 }
 
+static bool census_composer_requirements(census_extension_set *extensions, const zval *object,
+		const char *section, size_t section_length)
+{
+	if (!object || Z_TYPE_P(object) != IS_OBJECT) {
+		return false;
+	}
+	const zval *requirements = census_json_field(object, section, section_length);
+	if (!requirements || (Z_TYPE_P(requirements) == IS_ARRAY && !zend_hash_num_elements(Z_ARRVAL_P(requirements)))) {
+		return true;
+	}
+	if (Z_TYPE_P(requirements) != IS_OBJECT) {
+		return false;
+	}
+	zend_string *name;
+	const zval *constraint;
+	ZEND_HASH_FOREACH_STR_KEY_VAL(Z_OBJPROP_P(requirements), name, constraint) {
+		if (name && Z_TYPE_P(constraint) == IS_STRING && zend_string_starts_with_literal_ci(name, "ext-")) {
+			php_cli_census_extension_add(extensions, ZSTR_VAL(name) + 4, ZSTR_LEN(name) - 4);
+		}
+	} ZEND_HASH_FOREACH_END();
+	return true;
+}
+
+static bool census_composer_package_requirements(census_extension_set *extensions, const zval *packages)
+{
+	if (!packages || Z_TYPE_P(packages) != IS_ARRAY) {
+		return false;
+	}
+	bool measured = !zend_hash_num_elements(Z_ARRVAL_P(packages));
+	const zval *package;
+	ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(packages), package) {
+		measured |= census_composer_requirements(extensions, package, ZEND_STRL("require"));
+	} ZEND_HASH_FOREACH_END();
+	return measured;
+}
+
 void php_cli_census_composer_init(census_composer *composer, int root)
 {
 	zend_hash_init(&composer->roots, 0, NULL, NULL, false);
@@ -574,6 +610,16 @@ void php_cli_census_composer_init(census_composer *composer, int root)
 	}
 	const zval *packages = Z_TYPE(installed) == IS_ARRAY ? &installed
 		: census_json_field(&installed, ZEND_STRL("packages"));
+	const zval *locked = census_json_field(&lock, ZEND_STRL("packages"));
+	const zval *locked_dev = census_json_field(&lock, ZEND_STRL("packages-dev"));
+	census_extension_set *extensions = &composer->required_extensions;
+	composer->requirements_measured = census_composer_requirements(extensions, &manifest, ZEND_STRL("require"));
+	composer->requirements_measured |= census_composer_requirements(extensions, &manifest, ZEND_STRL("require-dev"));
+	composer->requirements_measured |= census_composer_requirements(extensions, &lock, ZEND_STRL("platform"));
+	composer->requirements_measured |= census_composer_requirements(extensions, &lock, ZEND_STRL("platform-dev"));
+	composer->requirements_measured |= census_composer_package_requirements(extensions, locked);
+	composer->requirements_measured |= census_composer_package_requirements(extensions, locked_dev);
+	composer->requirements_measured |= census_composer_package_requirements(extensions, packages);
 	composer->available = Z_TYPE(manifest) == IS_OBJECT || Z_TYPE(lock) == IS_OBJECT
 		|| (packages && Z_TYPE_P(packages) == IS_ARRAY);
 
@@ -583,8 +629,8 @@ void php_cli_census_composer_init(census_composer *composer, int root)
 		census_add_dependency_root(composer, vendor, -1);
 		census_installed_packages(composer, root, vendor, metadata, packages, &seen);
 	}
-	census_locked_packages(composer, census_json_field(&lock, ZEND_STRL("packages")), &seen);
-	census_locked_packages(composer, census_json_field(&lock, ZEND_STRL("packages-dev")), &seen);
+	census_locked_packages(composer, locked, &seen);
+	census_locked_packages(composer, locked_dev, &seen);
 
 	zval *reference;
 	ZEND_HASH_FOREACH_VAL(&seen, reference) {

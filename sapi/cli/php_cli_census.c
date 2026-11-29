@@ -788,6 +788,7 @@ void php_cli_census_report_rules(zval *report)
 	add_assoc_zval(&vocabulary, "environment", &environment);
 	php_cli_census_ini_domains(&ini);
 	add_assoc_zval(&vocabulary, "ini_domains", &ini);
+	php_cli_census_extension_catalogue(&vocabulary);
 	add_assoc_zval(report, "report_vocabulary", &vocabulary);
 
 	array_init(&limits);
@@ -903,6 +904,15 @@ static void census_build_report(zval *report, census_scan *application_scan,
 		census_report_group(&dependency_coverage, NULL, NULL);
 	}
 	php_cli_census_composer_report(&package_report, composer);
+	zval *extensions = zend_hash_str_find(Z_ARRVAL_P(environment), ZEND_STRL("extensions"));
+	zval required, referenced;
+	php_cli_census_extension_report(&required, composer->requirements_measured ? &composer->required_extensions : NULL);
+	add_assoc_zval(extensions, "required", &required);
+	census_extension_set references = application_scan->facts.referenced_extensions;
+	php_cli_census_extension_merge(&references, &dependency_scan->facts.referenced_extensions);
+	php_cli_census_extension_report(&referenced,
+		application_scan->parsed || dependency_scan->parsed ? &references : NULL);
+	add_assoc_zval(extensions, "referenced", &referenced);
 	add_assoc_zval(&coverage, "application", &application_coverage);
 	add_assoc_zval(&coverage, "other_dependencies", &dependency_coverage);
 	add_assoc_string(report, "php_version", PHP_VERSION);

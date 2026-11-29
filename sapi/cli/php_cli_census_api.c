@@ -266,27 +266,98 @@ static int census_compare_function_names(Bucket *left, Bucket *right)
 		ZSTR_VAL(right->key), ZSTR_LEN(right->key));
 }
 
-void php_cli_census_extension_environment(zval *extensions)
+/* Canonical public names from the bundled extensions, including optional builds. */
+static const char *const census_extension_names[] = {
+	"Core", "FFI", "PDO", "PDO_ODBC", "Phar", "Reflection", "SPL", "SimpleXML", "Zend OPcache",
+	"bcmath", "bz2", "calendar", "com_dotnet", "ctype", "curl", "date", "dba", "dom", "enchant", "exif",
+	"fileinfo", "filter", "ftp", "gd", "gettext", "gmp", "hash", "iconv", "imap", "intl", "json", "ldap",
+	"lexbor", "libxml", "mbstring", "mysqli", "mysqlnd", "odbc", "openssl", "pcntl", "pcre", "pdo_dblib",
+	"pdo_firebird", "pdo_mysql", "pdo_pgsql", "pdo_sqlite", "pgsql", "posix", "random", "readline", "session",
+	"shmop", "snmp", "soap", "sockets", "sodium", "sqlite3", "standard", "sysvmsg", "sysvsem", "sysvshm",
+	"tidy", "tokenizer", "uri", "xml", "xmlreader", "xmlwriter", "xsl", "zip", "zlib",
+};
+
+#define CENSUS_EXTENSION_COUNT (sizeof(census_extension_names) / sizeof(census_extension_names[0]))
+_Static_assert(CENSUS_EXTENSION_COUNT <= sizeof(((census_extension_set *) 0)->words) * 8,
+	"The extension catalogue must fit the Census extension set");
+
+bool php_cli_census_extension_add(census_extension_set *extensions, const char *name, size_t length)
 {
-	HashTable modules;
-	zend_hash_init(&modules, 0, NULL, NULL, false);
+	if (zend_binary_strcasecmp(name, length, ZEND_STRL("zend-opcache")) == 0
+			|| zend_binary_strcasecmp(name, length, ZEND_STRL("opcache")) == 0) {
+		name = "Zend OPcache";
+		length = sizeof("Zend OPcache") - 1;
+	}
+	for (size_t i = 0; i < CENSUS_EXTENSION_COUNT; i++) {
+		const char *approved = census_extension_names[i];
+		if (zend_binary_strcasecmp(name, length, approved, strlen(approved)) == 0) {
+			extensions->words[i / 64] |= UINT64_C(1) << (i % 64);
+			return true;
+		}
+	}
+	return false;
+}
+
+void php_cli_census_extension_module(census_extension_set *extensions, const zend_module_entry *module)
+{
+	if (module && module->type == MODULE_PERSISTENT) {
+		php_cli_census_extension_add(extensions, module->name, strlen(module->name));
+	}
+}
+
+void php_cli_census_extension_constant(census_extension_set *extensions, const zend_constant *constant)
+{
+	const int number = ZEND_CONSTANT_MODULE_NUMBER(constant);
 	const zend_module_entry *module;
 	ZEND_HASH_FOREACH_PTR(&module_registry, module) {
-		if (module->type == MODULE_PERSISTENT && census_public_module(module)
-				&& strcmp(module->name, "dl_test") != 0) {
-			zend_hash_str_add_empty_element(&modules, module->name, strlen(module->name));
+		if (module->module_number == number) {
+			php_cli_census_extension_module(extensions, module);
+			return;
 		}
 	} ZEND_HASH_FOREACH_END();
-	zend_hash_sort(&modules, census_compare_function_names, false);
+}
+
+void php_cli_census_extension_merge(census_extension_set *target, const census_extension_set *source)
+{
+	for (size_t i = 0; i < sizeof(target->words) / sizeof(target->words[0]); i++) {
+		target->words[i] |= source->words[i];
+	}
+}
+
+void php_cli_census_extension_report(zval *result, const census_extension_set *extensions)
+{
+	if (!extensions) {
+		ZVAL_NULL(result);
+		return;
+	}
+	array_init(result);
+	for (size_t i = 0; i < CENSUS_EXTENSION_COUNT; i++) {
+		if (extensions->words[i / 64] & (UINT64_C(1) << (i % 64))) {
+			add_next_index_string(result, census_extension_names[i]);
+		}
+	}
+}
+
+void php_cli_census_extension_catalogue(zval *vocabulary)
+{
+	zval names;
+	array_init_size(&names, CENSUS_EXTENSION_COUNT);
+	for (size_t i = 0; i < CENSUS_EXTENSION_COUNT; i++) {
+		add_next_index_string(&names, census_extension_names[i]);
+	}
+	add_assoc_zval(vocabulary, "extension_names", &names);
+}
+
+void php_cli_census_extension_environment(zval *extensions)
+{
+	census_extension_set modules = {0};
+	const zend_module_entry *module;
+	ZEND_HASH_FOREACH_PTR(&module_registry, module) {
+		php_cli_census_extension_module(&modules, module);
+	} ZEND_HASH_FOREACH_END();
 
 	zval compiled;
-	array_init_size(&compiled, zend_hash_num_elements(&modules));
-	zend_string *name;
-	ZEND_HASH_FOREACH_STR_KEY(&modules, name) {
-		add_next_index_str(&compiled, zend_string_copy(name));
-	} ZEND_HASH_FOREACH_END();
-	zend_hash_destroy(&modules);
-
+	php_cli_census_extension_report(&compiled, &modules);
 	array_init(extensions);
 	add_assoc_zval(extensions, "compiled_in", &compiled);
 	add_assoc_null(extensions, "loaded");

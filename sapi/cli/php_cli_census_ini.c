@@ -120,6 +120,7 @@ static const struct {
 
 typedef struct {
 	zval observations[sizeof(census_ini_rules) / sizeof(census_ini_rules[0])];
+	census_extension_set configured_extensions;
 	size_t unrecognized;
 	bool scoped_section;
 } census_ini_facts;
@@ -468,6 +469,41 @@ void php_cli_census_ini_domains(zval *domains)
 	}
 }
 
+static bool census_ini_extension(census_extension_set *extensions, const zend_string *value, bool zend_extension)
+{
+	const char *name = ZSTR_VAL(value);
+	const char *end = name + ZSTR_LEN(value);
+	if (strstr(name, "${") || strstr(name, "://")) {
+		return false;
+	}
+	for (const char *cursor = name; cursor < end; cursor++) {
+		if (*cursor == '/' || *cursor == '\\') {
+			name = cursor + 1;
+		}
+	}
+	static const char *const suffixes[] = {".so", ".dll", ".dylib"};
+	bool library = false;
+	for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
+		const size_t length = strlen(suffixes[i]);
+		if ((size_t) (end - name) > length && zend_binary_strcasecmp(end - length, length, suffixes[i], length) == 0) {
+			end -= length;
+			library = true;
+			break;
+		}
+	}
+	if (!library && name != ZSTR_VAL(value)) {
+		return false;
+	}
+	if (library && (size_t) (end - name) > 4 && zend_binary_strcasecmp(name, 4, ZEND_STRL("php_")) == 0) {
+		name += 4;
+	}
+	const size_t length = end - name;
+	const bool opcache = zend_binary_strcasecmp(name, length, ZEND_STRL("opcache")) == 0
+		|| zend_binary_strcasecmp(name, length, ZEND_STRL("zend-opcache")) == 0
+		|| zend_binary_strcasecmp(name, length, ZEND_STRL("Zend OPcache")) == 0;
+	return opcache == zend_extension && php_cli_census_extension_add(extensions, name, length);
+}
+
 static void census_ini_entry(zval *key, zval *value, zval *index, int type, void *context)
 {
 	census_ini_facts *facts = context;
@@ -479,6 +515,13 @@ static void census_ini_entry(zval *key, zval *value, zval *index, int type, void
 	}
 	if (facts->scoped_section || !value) {
 		return;
+	}
+	if (type == ZEND_INI_PARSER_ENTRY) {
+		const bool zend_extension = zend_string_equals_literal_ci(name, "zend_extension");
+		if ((zend_extension || zend_string_equals_literal_ci(name, "extension"))
+				&& census_ini_extension(&facts->configured_extensions, Z_STR_P(value), zend_extension)) {
+			return;
+		}
 	}
 
 	for (size_t i = 0; i < sizeof(census_ini_rules) / sizeof(census_ini_rules[0]); i++) {
@@ -497,7 +540,7 @@ static void census_ini_entry(zval *key, zval *value, zval *index, int type, void
 	facts->unrecognized++;
 }
 
-static void census_report_ini(zval *environment, const zend_string *configuration)
+static void census_report_ini(zval *environment, zval *extensions, const zend_string *configuration)
 {
 	census_ini_facts facts = {0};
 	bool measured = configuration
@@ -529,6 +572,9 @@ static void census_report_ini(zval *environment, const zend_string *configuratio
 		add_assoc_null(environment, "unrecognized_ini_count");
 		return;
 	}
+	zval configured;
+	php_cli_census_extension_report(&configured, &facts.configured_extensions);
+	add_assoc_zval(extensions, "configured", &configured);
 	if (zend_hash_num_elements(Z_ARRVAL(directives)) == 0) {
 		convert_to_object(&directives);
 	}
@@ -628,8 +674,8 @@ void php_cli_census_environment(zval *environment, const zend_string *configurat
 #endif
 	add_assoc_bool(environment, "debug_build", PHP_DEBUG);
 	php_cli_census_extension_environment(&extensions);
+	census_report_ini(environment, &extensions, configuration);
 	add_assoc_zval(environment, "extensions", &extensions);
 	census_build_environment(&build);
 	add_assoc_zval(environment, "build", &build);
-	census_report_ini(environment, configuration);
 }

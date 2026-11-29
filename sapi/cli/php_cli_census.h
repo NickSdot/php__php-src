@@ -415,6 +415,10 @@ typedef enum {
 typedef struct census_psr4 census_psr4;
 
 typedef struct {
+	uint64_t words[2];
+} census_extension_set;
+
+typedef struct {
 	HashTable namespaces;
 	HashTable declarations;
 	HashTable properties;
@@ -443,6 +447,7 @@ typedef struct {
 	HashTable call_shapes;
 	HashTable symbol_uses;
 	census_architecture architecture;
+	census_extension_set referenced_extensions;
 } census_source_facts;
 
 typedef enum {
@@ -503,6 +508,12 @@ extern const char *const php_cli_census_bucket_labels[CENSUS_BUCKET_COUNT];
 const char *php_cli_census_bucket(size_t count);
 void php_cli_census_environment(zval *environment, const zend_string *configuration);
 void php_cli_census_extension_environment(zval *extensions);
+bool php_cli_census_extension_add(census_extension_set *extensions, const char *name, size_t length);
+void php_cli_census_extension_module(census_extension_set *extensions, const zend_module_entry *module);
+void php_cli_census_extension_constant(census_extension_set *extensions, const zend_constant *constant);
+void php_cli_census_extension_merge(census_extension_set *target, const census_extension_set *source);
+void php_cli_census_extension_report(zval *result, const census_extension_set *extensions);
+void php_cli_census_extension_catalogue(zval *vocabulary);
 
 typedef struct {
 	HashTable roots;
@@ -511,8 +522,10 @@ typedef struct {
 	HashTable dependency_psr4;
 	census_psr4 *application_psr4;
 	zval autoload;
+	census_extension_set required_extensions;
 	size_t unknown_packages;
 	bool available;
+	bool requirements_measured;
 } census_composer;
 
 void php_cli_census_composer_init(census_composer *composer, int root);

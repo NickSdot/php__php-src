@@ -113,6 +113,7 @@ class ReportContract:
         self.measured = self.vocabulary["measured_families"]
         self.unavailable = self.vocabulary["unavailable_families"]
         self.buckets = frozenset(self.vocabulary["buckets"])
+        self.extension_names = frozenset(self.vocabulary["extension_names"])
         self.releases = {(rule["name"], rule["version"]) for rule in build_rules["composer_releases"]}
         self.ini_symbols = {
             "functions": frozenset(build_rules["functions"]),
@@ -134,6 +135,10 @@ class ReportContract:
             if measured:
                 self.group(data)
                 require(data["architecture"]["files"] == coverage[group]["files_parsed"])
+        extensions = report["environment"]["extensions"]
+        parsed_source = any(item["files_parsed"] not in (None, "0") for item in coverage.values())
+        require((extensions["referenced"] is not None) == parsed_source)
+        require(report["composer"] is not None or extensions["required"] is None)
         return report
 
     def count(self, value, positive=False):
@@ -144,8 +149,17 @@ class ReportContract:
         expected = self.vocabulary["environment"]
         environment = fields(value, expected)
         for key, expected_value in expected.items():
-            if key not in ("ini", "unrecognized_ini_count"):
+            if key not in ("ini", "unrecognized_ini_count", "extensions"):
                 require(type(environment[key]) is type(expected_value) and environment[key] == expected_value)
+        extensions = fields(environment["extensions"], expected["extensions"])
+        for key in ("compiled_in", "loaded", "pdo_drivers"):
+            require(extensions[key] == expected["extensions"][key])
+        for key in ("configured", "required", "referenced"):
+            names = extensions[key]
+            if names is not None:
+                approved = [choice(name, self.extension_names) for name in sequence(names, len(self.extension_names))]
+                require(approved == sorted(set(approved)))
+        require((extensions["configured"] is None) == (environment["ini"] is None))
         if environment["ini"] is None:
             require(environment["unrecognized_ini_count"] is None)
             return

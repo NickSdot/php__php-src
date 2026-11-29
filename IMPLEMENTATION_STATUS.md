@@ -81,13 +81,22 @@ with the target's defaults remain unknown.
 Path- and host-scoped sections are excluded from this snapshot. Missing,
 unreadable or malformed configuration yields unavailable INI data.
 
-The isolated scanner records the public modules registered at startup and
-the PDO drivers associated with built-in modules. It reports compile-time
+The isolated scanner records approved bundled modules registered at startup
+and the PDO drivers associated with built-in modules. It reports compile-time
 ODBC provider, link mode and API level, plus the LDAP provider when known.
 The macOS build reports unixODBC in manager mode with API 3.8 and OpenLDAP.
-The minimal CLI leaves provider fields unavailable. Runtime library versions,
-production-loaded modules and project-configured extension lists are
-unavailable.
+The minimal CLI leaves provider fields unavailable. Runtime library versions
+and production-loaded modules remain unavailable.
+
+The extension report records three sources separately. Recognized global INI
+extension settings contribute public library names. Composer runtime and
+development requirements contribute approved `ext-*` names from the project
+manifest, lockfile and installed-package metadata. Confirmed source calls,
+class references, constants and literal `extension_loaded()` probes contribute
+names from successfully parsed files. A malformed INI, absent Composer
+metadata or absence of parsed source leaves the corresponding observation
+unavailable. The report contains no library paths, version constraints,
+private extension names or callback operands.
 
 The build exports 67 syntax rules. The collector combines original cast
 tokens with AST facts for constructor parentheses, switch terminators,
@@ -348,13 +357,13 @@ argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 24 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 25 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
   constant declaration pairs, declaration and property facts, consent
   changes, release switching, snapshot rotation, PSR-4 path and case checks, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 24 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 25 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
