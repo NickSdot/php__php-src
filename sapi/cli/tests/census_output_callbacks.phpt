@@ -19,6 +19,7 @@ namespace {
     ob_start($unknown);
     ob_start(function () { return 'PrivateLiteralCanary'; });
     ob_start(callback: function () { echo 'PrivateOutputCanary'; });
+    ob_start(callback: 'PrivateDuplicateCanary');
     ob_start(static fn () => 42);
     ob_start(static fn () => print('PrivatePrintCanary'));
     ob_start(static function () { yield 1; });
@@ -34,6 +35,8 @@ namespace {
     function PrivateBoundCanary() { \PrivateWriterCanary(); return 7; }
     function PrivateTwoHopCanary() { \PrivateWriterCanary(); }
     function PrivateWriterCanary() { echo 'PrivateHelperCanary'; }
+    function PrivateDuplicateCanary() { return 1; }
+    function PrivateDuplicateCanary() { echo 'PrivateHelperCanary'; }
     if ($condition) {
         function PrivateConditionalCanary() { return []; }
     }
@@ -76,6 +79,7 @@ string(0) ""
 bool(true)
 string(1) "0"
 named|closure|[["null"],true,false,true]|1
+named|literal|-|1
 omitted|-|-|1
 positional|closure|-|1
 positional|closure|[["bool"],false,false,false]|1

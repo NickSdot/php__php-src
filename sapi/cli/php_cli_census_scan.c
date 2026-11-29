@@ -250,27 +250,21 @@ static void census_index_declarations(census_name_index *index, zend_ast *statem
 			} else {
 				namespace_name = name;
 			}
-		} else if (statement->kind == ZEND_AST_CLASS && zend_hash_num_elements(&index->classes) < CENSUS_MAX_INDEXED_NAMES) {
+		} else if (statement->kind == ZEND_AST_CLASS || statement->kind == ZEND_AST_FUNC_DECL) {
+			const bool is_class = statement->kind == ZEND_AST_CLASS;
 			zend_ast_decl *decl = (zend_ast_decl *) statement;
-			if (!(decl->flags & ZEND_ACC_ANON_CLASS)) {
-				zend_string *key = census_index_name(namespace_name, decl->name);
-				if (key) {
-					if (zend_hash_exists(&index->classes, key)) {
-						zend_hash_update_ptr(&index->classes, key, NULL);
-					} else {
-						zend_hash_add_new_ptr(&index->classes, key, decl);
-					}
-					zend_string_release(key);
-				}
+			if (is_class && (decl->flags & ZEND_ACC_ANON_CLASS)) {
+				continue;
 			}
-		} else if (statement->kind == ZEND_AST_FUNC_DECL) {
-			zend_ast_decl *decl = (zend_ast_decl *) statement;
 			zend_string *key = census_index_name(namespace_name, decl->name);
 			if (key) {
-				if (zend_hash_exists(&index->functions, key)) {
-					zend_hash_update_ptr(&index->functions, key, NULL);
-				} else if (zend_hash_num_elements(&index->functions) < CENSUS_MAX_INDEXED_NAMES) {
-					zend_hash_add_new_ptr(&index->functions, key, decl);
+				HashTable *names = is_class ? &index->classes : &index->functions;
+				zval *existing = zend_hash_find(names, key);
+				if (existing) {
+					/* Keep the name as evidence even when the declaration is ambiguous. */
+					ZVAL_NULL(existing);
+				} else if (zend_hash_num_elements(names) < CENSUS_MAX_INDEXED_NAMES) {
+					zend_hash_add_new_ptr(names, key, decl);
 				}
 				zend_string_release(key);
 			}
@@ -1169,8 +1163,13 @@ static const zend_ast_decl *census_local_function(const HashTable *functions, co
 		text++;
 		length--;
 	}
-	return length && length <= CENSUS_MAX_INDEXED_NAME_BYTES
-		? zend_hash_str_find_ptr_lc(functions, text, length) : NULL;
+	if (!length || length > CENSUS_MAX_INDEXED_NAME_BYTES) {
+		return NULL;
+	}
+	char key[CENSUS_MAX_INDEXED_NAME_BYTES + 1];
+	zend_str_tolower_copy(key, text, length);
+	const zval *entry = zend_hash_str_find(functions, key, length);
+	return entry && Z_TYPE_P(entry) == IS_PTR ? Z_PTR_P(entry) : NULL;
 }
 
 static zend_string *census_callback_call_name(zend_ast *callee, const census_scope *scope)
@@ -1646,7 +1645,7 @@ static census_reflected_class census_reflection_class_name(const char *name, siz
 		const zval *local = zend_hash_find(&scope->file_names->classes, key);
 		zend_string_release(key);
 		if (local) {
-			return (census_reflected_class) {.local = Z_PTR_P(local)};
+			return (census_reflected_class) {.local = Z_TYPE_P(local) == IS_PTR ? Z_PTR_P(local) : NULL};
 		}
 	}
 	return (census_reflected_class) {.native = php_cli_census_class(name, length)};
@@ -1836,7 +1835,7 @@ static bool census_reflection_effect(const zend_class_entry *receiver, const zen
 			php_cli_census_runtime_parameters(ctor), scope) || !bindings[0]) {
 		return true;
 	}
-	const zend_string *name = census_ast_string(property ? bindings[1] : operands[0]);
+	zend_string *name = census_ast_string(property ? bindings[1] : operands[0]);
 	if (!name) {
 		return true;
 	}

@@ -23,6 +23,8 @@ class TargetCanary {
 }
 class ChildCanary extends \PrivateScopeCanary\TargetCanary {}
 class OtherCanary {}
+class DuplicateCanary { private const PRESENT_CANARY = 1; }
+class DuplicateCanary { private const DIFFERENT_CANARY = 2; }
 
 (new \ReflectionClass(TargetCanary::class))->getConstant('PRESENT_CANARY');
 (new \ReflectionClass(TargetCanary::class))->getConstant('MISSING_CANARY');
@@ -31,6 +33,7 @@ class OtherCanary {}
 (new \ReflectionClass($unknown))->getConstant('PRESENT_CANARY');
 (new \ReflectionClass(ChildCanary::class))->getConstant('PRESENT_CANARY');
 (new \ReflectionClass(TargetCanary::class))->hasConstant('PRESENT_CANARY');
+(new \ReflectionClass(DuplicateCanary::class))->hasConstant('PRESENT_CANARY');
 $reflector = new \ReflectionClass(TargetCanary::class);
 if ($reflector->hasConstant(name: 'PRESENT_CANARY')) {
     $result = $reflector->getConstant(name: 'PRESENT_CANARY');
@@ -105,6 +108,7 @@ ReflectionClass::getConstant [null,true,"unknown","unknown","2-5"]
 ReflectionClass::getConstant [true,true,"unknown","unknown","2-5"]
 ReflectionClass::getConstant [true,true,"unknown","unknown","2-5"] member_exists
 ReflectionClass::getReflectionConstant [false,true,"unknown","unknown","1"]
+ReflectionClass::hasConstant [null,true,"unknown","unknown","1"]
 ReflectionClass::hasConstant [true,true,"unknown","unknown","1"]
 ReflectionProperty::getDefaultValue [false,null,"unknown","unknown","1"]
 ReflectionProperty::getDefaultValue [null,null,"unknown","unknown","1"]
