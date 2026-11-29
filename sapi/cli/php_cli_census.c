@@ -213,11 +213,11 @@ const char *php_cli_census_bucket(size_t count)
 
 static int census_compare_calls(Bucket *left, Bucket *right)
 {
-	return memcmp(ZSTR_VAL(left->key), ZSTR_VAL(right->key), sizeof(census_call_shape));
+	return zend_binary_strcmp(ZSTR_VAL(left->key), ZSTR_LEN(left->key),
+		ZSTR_VAL(right->key), ZSTR_LEN(right->key));
 }
 
-static void census_report_argument(zval *argument, const census_call_shape *shape,
-		unsigned int parameter, const char *name)
+static void census_report_argument(zval *argument, census_call_argument fact, const char *name)
 {
 	static const char *const forms[] = {
 		[CENSUS_ARG_OMITTED] = "omitted",
@@ -236,25 +236,53 @@ static void census_report_argument(zval *argument, const census_call_shape *shap
 		[CENSUS_VALUE_FALSE] = {"bool", "false", "literal"},
 		[CENSUS_VALUE_TRUE] = {"bool", "true", "literal"},
 		[CENSUS_VALUE_CLASS_NAME] = {"string", NULL, "class_constant"},
+		[CENSUS_VALUE_NULL] = {"null", "null", "literal"},
+		[CENSUS_VALUE_NEGATIVE_INT] = {"int", "integer_negative", "literal"},
+		[CENSUS_VALUE_ZERO_INT] = {"int", "integer_zero", "literal"},
+		[CENSUS_VALUE_SMALL_POSITIVE_INT] = {"int", "integer_1_255", "literal"},
+		[CENSUS_VALUE_LARGE_POSITIVE_INT] = {"int", "integer_above_255", "literal"},
+		[CENSUS_VALUE_FLOAT] = {"float", NULL, "literal"},
+		[CENSUS_VALUE_ARRAY] = {"array", NULL, "array"},
+		[CENSUS_VALUE_VARIABLE] = {"unknown", NULL, "variable"},
+		[CENSUS_VALUE_CONSTANT] = {"unknown", NULL, "constant"},
+		[CENSUS_VALUE_CALL] = {"unknown", NULL, "call"},
+		[CENSUS_VALUE_PROPERTY] = {"unknown", NULL, "property"},
+		[CENSUS_VALUE_CLOSURE] = {"object", "closure", "closure"},
+		[CENSUS_VALUE_NEW] = {"object", NULL, "new"},
 	};
 	array_init(argument);
 	add_assoc_string(argument, "parameter", name);
-	add_assoc_string(argument, "form", forms[shape->forms[parameter]]);
-	if (shape->forms[parameter] == CENSUS_ARG_OMITTED) {
+	add_assoc_string(argument, "form", forms[fact.form]);
+	if (fact.form == CENSUS_ARG_OMITTED) {
 		return;
 	}
 
-	unsigned int category = shape->values[parameter];
 	zval types, traits;
 	array_init(&types);
 	array_init(&traits);
-	add_next_index_string(&types, values[category].type);
-	if (values[category].trait) {
-		add_next_index_string(&traits, values[category].trait);
+	add_next_index_string(&types, values[fact.value].type);
+	if (values[fact.value].trait) {
+		add_next_index_string(&traits, values[fact.value].trait);
 	}
 	add_assoc_zval(argument, "types", &types);
 	add_assoc_zval(argument, "traits", &traits);
-	add_assoc_string(argument, "expression", values[category].expression);
+	add_assoc_string(argument, "expression", values[fact.value].expression);
+}
+
+static zval *census_function_entry(zval *functions, zend_string *name)
+{
+	zval *entry = zend_hash_find(Z_ARRVAL_P(functions), name);
+	if (entry) {
+		return entry;
+	}
+
+	zval value, calls, other_uses;
+	array_init(&value);
+	array_init(&calls);
+	object_init(&other_uses);
+	add_assoc_zval(&value, "calls", &calls);
+	add_assoc_zval(&value, "other_uses", &other_uses);
+	return zend_hash_add_new(Z_ARRVAL_P(functions), name, &value);
 }
 
 static void census_report_functions(zval *functions, const census_source_facts *facts)
@@ -266,47 +294,46 @@ static void census_report_functions(zval *functions, const census_source_facts *
 		[CENSUS_RESULT_RETURNED] = "returned",
 	};
 	array_init(functions);
-	for (unsigned int function = 0; function < CENSUS_FUNCTION_COUNT; function++) {
-		const zend_internal_function *signature = php_cli_census_signature(function);
-		if (!signature) {
-			continue;
-		}
-		zval calls;
-		array_init(&calls);
-		zend_string *key;
-		zval *count;
-		ZEND_HASH_FOREACH_STR_KEY_VAL(&facts->call_shapes, key, count) {
-			census_call_shape shape;
-			memcpy(&shape, ZSTR_VAL(key), sizeof(shape));
-			if (shape.function != function) {
-				continue;
-			}
-			zval arguments, row;
-			array_init(&arguments);
-			for (unsigned int i = 0; i < CENSUS_PARAMETER_COUNT; i++) {
-				zval argument;
-				census_report_argument(&argument, &shape, i, ZSTR_VAL(signature->arg_info[i].name));
-				add_next_index_zval(&arguments, &argument);
-			}
-			array_init(&row);
-			add_assoc_string(&row, "count", php_cli_census_bucket(Z_LVAL_P(count)));
-			add_assoc_string(&row, "resolution", "confirmed");
-			add_assoc_zval(&row, "arguments", &arguments);
-			add_assoc_string(&row, "result_use", result_uses[shape.result_use]);
-			add_next_index_zval(&calls, &row);
-		} ZEND_HASH_FOREACH_END();
 
-		if (!zend_hash_num_elements(Z_ARRVAL(calls))) {
-			zval_ptr_dtor(&calls);
+	zend_string *key;
+	zval *count;
+	ZEND_HASH_FOREACH_STR_KEY_VAL(&facts->call_shapes, key, count) {
+		const size_t name_length = strlen(ZSTR_VAL(key));
+		const zend_internal_function *signature = php_cli_census_signature(ZSTR_VAL(key), name_length);
+		ZEND_ASSERT(signature);
+		zval *entry = census_function_entry(functions, signature->function_name);
+		const unsigned int result_use = (uint8_t) ZSTR_VAL(key)[name_length + 1];
+		if (result_use == CENSUS_RESULT_FIRST_CLASS_CALLABLE) {
+			zval *uses = zend_hash_str_find(Z_ARRVAL_P(entry), ZEND_STRL("other_uses"));
+			add_property_string(uses, "first_class_callable", php_cli_census_bucket(Z_LVAL_P(count)));
 			continue;
 		}
-		zval entry, other_uses;
-		array_init(&entry);
-		object_init(&other_uses);
-		add_assoc_zval(&entry, "calls", &calls);
-		add_assoc_zval(&entry, "other_uses", &other_uses);
-		add_assoc_zval(functions, php_cli_census_functions[function], &entry);
-	}
+
+		const char *argument_bytes = ZSTR_VAL(key) + name_length + 2;
+		const size_t argument_count = (ZSTR_LEN(key) - name_length - 2) / sizeof(census_call_argument);
+		zval arguments, row;
+		array_init(&arguments);
+		for (size_t i = 0; i < argument_count; i++) {
+			census_call_argument fact;
+			memcpy(&fact, argument_bytes + i * sizeof(fact), sizeof(fact));
+			const bool variadic = i >= signature->num_args;
+			const size_t position = variadic ? signature->num_args : i;
+			zval argument;
+			census_report_argument(&argument, fact, ZSTR_VAL(signature->arg_info[position].name));
+			if (variadic) {
+				add_assoc_long(&argument, "variadic_index", i - position);
+			}
+			add_next_index_zval(&arguments, &argument);
+		}
+		array_init(&row);
+		add_assoc_string(&row, "count", php_cli_census_bucket(Z_LVAL_P(count)));
+		add_assoc_string(&row, "resolution", "confirmed");
+		add_assoc_zval(&row, "arguments", &arguments);
+		add_assoc_string(&row, "result_use", result_uses[result_use]);
+		zval *calls = zend_hash_str_find(Z_ARRVAL_P(entry), ZEND_STRL("calls"));
+		add_next_index_zval(calls, &row);
+	} ZEND_HASH_FOREACH_END();
+
 	if (!zend_hash_num_elements(Z_ARRVAL_P(functions))) {
 		convert_to_object(functions);
 	}
@@ -412,6 +439,19 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 	add_assoc_zval(group, "families", &families);
 }
 
+/* Takes ownership of the document. */
+static bool census_write_json(zval *document)
+{
+	smart_str json = {0};
+	zend_result encoded = php_json_encode(&json, document, PHP_JSON_PRETTY_PRINT);
+	zval_ptr_dtor(document);
+	bool written = encoded == SUCCESS
+		&& fwrite(ZSTR_VAL(json.s), 1, ZSTR_LEN(json.s), stdout) == ZSTR_LEN(json.s)
+		&& fputc('\n', stdout) != EOF && fflush(stdout) == 0;
+	smart_str_free(&json);
+	return written;
+}
+
 /* Takes ownership of environment. */
 static bool census_write_report(const census_scan *scan, zval *environment)
 {
@@ -432,18 +472,21 @@ static bool census_write_report(const census_scan *scan, zval *environment)
 	add_assoc_zval(&report, "application", &application);
 	add_assoc_null(&report, "other_dependencies");
 
-	smart_str json = {0};
-	zend_result encoded = php_json_encode(&json, &report, PHP_JSON_PRETTY_PRINT);
-	zval_ptr_dtor(&report);
-	bool written = encoded == SUCCESS
-		&& fwrite(ZSTR_VAL(json.s), 1, ZSTR_LEN(json.s), stdout) == ZSTR_LEN(json.s)
-		&& fputc('\n', stdout) != EOF && fflush(stdout) == 0;
-	smart_str_free(&json);
-	return written;
+	return census_write_json(&report);
 }
 
 static int census_collect(const char *path)
 {
+	if (strcmp(path, "--build-rules") == 0) {
+		zval rules;
+		php_cli_census_api_rules(&rules);
+		if (!census_write_json(&rules)) {
+			fputs("Census could not write the build rules.\n", stderr);
+			return 1;
+		}
+		return 0;
+	}
+
 	int directory = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (directory == -1) {
 		fputs("Census could not open the selected directory.\n", stderr);

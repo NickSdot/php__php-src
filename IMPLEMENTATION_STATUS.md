@@ -18,12 +18,21 @@ Zend scanner events to retain original spellings during native AST parsing.
 Names used to resolve imports are discarded with the file's AST.
 
 The proof covers `(int)` and `(integer)` casts, `namespace` class-constant
-declarations, joint argument shapes for confirmed `is_a` and
-`is_subclass_of` calls, and `::class` operand and import forms. Signatures
-come from this build. Omitted arguments remain explicit so the two
-`allow_string` defaults can be interpreted correctly. Possible namespace
-fallback and unresolved unpacking contribute to coverage. Class existence
-and namespace intent remain ambiguous where there is no evidence.
+declarations, joint argument shapes for registered internal functions, and
+`::class` operand and import forms. Group imports and qualified namespace
+prefixes resolve against the same function registry. Output distinguishes
+positional, named, omitted, and indexed variadic arguments, along with
+first-class callable references. Omission preserves the distinction between
+the two `allow_string` defaults. Possible namespace fallback and unresolved
+unpacking contribute to coverage. Class existence and namespace intent
+remain ambiguous where there is no evidence.
+
+`php --census --build-rules` exports deterministic function and parameter
+rules from the isolated build. It uses the same public registry as the
+scanner, including pointers to the compiled signature metadata. Function
+aliases retain their own registered names. The generated rules include
+default expressions, arity and variadic metadata, so a validator can reject
+unknown symbols and parameters without a duplicate name list.
 
 The scanner reads regular `.php` files, skips nested symlinks and VCS
 directories, and deduplicates hard-linked files. Limits include 4 MiB per
@@ -43,7 +52,7 @@ unreadable or malformed configuration yields unavailable INI data.
 
 ## Verification
 
-- Build and serial PHPT tests on macOS arm64. Five Census tests and the
+- Build and serial PHPT tests on macOS arm64. Eight Census tests and the
   existing CLI argument test passed. An earlier run also included the
   Windows-only argument test, which was skipped. The build's unrelated
   `dl_test` module was omitted after a Darwin libtool link failure.
@@ -53,8 +62,9 @@ unreadable or malformed configuration yields unavailable INI data.
   unreadable files, symlinks, token limits, shadowing, and private canaries
   in source, JSON, and diagnostics.
 - The handoff's offline validator passed. The synthetic and Laravel.io
-  reports also passed the example schema and semantic checks with the
-  documented nullable local fields. The Laravel.io source-only check used
+  reports passed the example schema with the nullable local fields and the
+  function allowlist and signatures populated from 2,195 registered names.
+  The Laravel.io source-only check covered 22 public function names and used
   `7136556cb30c6e214afe94d04efb755c5f73a637`, which declares
   `^8.3 || ^8.4`. Census reported zero parse failures and four manually
   sampled canonical casts fell into its `2-5` bucket. Dependency and
@@ -67,8 +77,9 @@ unreadable or malformed configuration yields unavailable INI data.
 
 ## Remaining work
 
-Next are generated build vocabularies, wider source and configuration
-coverage, native platform coverage, and the full Laravel.io comparison.
+Next are rules for methods, classes, constants and optional extensions
+absent from the build, wider source and configuration coverage, native
+platform coverage, and the full Laravel.io comparison.
 The local proof uses POSIX APIs and has been tested on macOS. Composer
 artifact verification, durable per-target state, deduplication,
 scheduling and submission remain later milestones. The collector covers

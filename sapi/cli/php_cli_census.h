@@ -14,10 +14,7 @@
 #define PHP_CLI_CENSUS_H
 
 enum {
-	CENSUS_IS_A,
-	CENSUS_IS_SUBCLASS_OF,
-	CENSUS_FUNCTION_COUNT,
-	CENSUS_PARAMETER_COUNT = 3,
+	CENSUS_MAX_CALL_ARGUMENTS = 64,
 };
 
 enum {
@@ -34,6 +31,19 @@ enum {
 	CENSUS_VALUE_FALSE,
 	CENSUS_VALUE_TRUE,
 	CENSUS_VALUE_CLASS_NAME,
+	CENSUS_VALUE_NULL,
+	CENSUS_VALUE_NEGATIVE_INT,
+	CENSUS_VALUE_ZERO_INT,
+	CENSUS_VALUE_SMALL_POSITIVE_INT,
+	CENSUS_VALUE_LARGE_POSITIVE_INT,
+	CENSUS_VALUE_FLOAT,
+	CENSUS_VALUE_ARRAY,
+	CENSUS_VALUE_VARIABLE,
+	CENSUS_VALUE_CONSTANT,
+	CENSUS_VALUE_CALL,
+	CENSUS_VALUE_PROPERTY,
+	CENSUS_VALUE_CLOSURE,
+	CENSUS_VALUE_NEW,
 };
 
 enum {
@@ -41,6 +51,7 @@ enum {
 	CENSUS_RESULT_IGNORED,
 	CENSUS_RESULT_ASSIGNED,
 	CENSUS_RESULT_RETURNED,
+	CENSUS_RESULT_FIRST_CLASS_CALLABLE,
 };
 
 enum {
@@ -69,15 +80,12 @@ enum {
 };
 
 typedef struct {
-	uint8_t function;
-	uint8_t result_use;
-	uint8_t forms[CENSUS_PARAMETER_COUNT];
-	uint8_t values[CENSUS_PARAMETER_COUNT];
-} census_call_shape;
+	uint8_t form;
+	uint8_t value;
+} census_call_argument;
 
 /* Shapes are byte-array hash keys and contain only closed categories. */
-_Static_assert(sizeof(census_call_shape) == 2 + 2 * CENSUS_PARAMETER_COUNT,
-	"Unexpected padding in Census call shape");
+_Static_assert(sizeof(census_call_argument) == 2, "Unexpected padding in Census call argument");
 
 typedef struct {
 	size_t canonical_int_casts;
@@ -97,8 +105,8 @@ typedef enum {
 
 /* Add facts from one source only after the parse and AST walk succeed. */
 census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts);
-extern const char *const php_cli_census_functions[CENSUS_FUNCTION_COUNT];
-const zend_internal_function *php_cli_census_signature(unsigned int function);
+const zend_internal_function *php_cli_census_signature(const char *name, size_t length);
+void php_cli_census_api_rules(zval *report);
 const char *php_cli_census_bucket(size_t count);
 void php_cli_census_environment(zval *environment, const zend_string *configuration);
 int php_cli_census_run(const char *path);

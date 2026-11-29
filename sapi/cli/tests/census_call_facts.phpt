@@ -72,11 +72,11 @@ string(0) ""
 bool(false)
 string(3) "2-5"
 is_a default=false
-1 confirmed one_byte omitted -
 2-5 confirmed zero_bytes positional false
+1 confirmed one_byte omitted -
 is_subclass_of default=true
-1 confirmed multiple_bytes omitted -
 1 confirmed zero_bytes named false
+1 confirmed multiple_bytes omitted -
 name unqualified class ambiguous
 name qualified prefix ambiguous
 name fully_qualified none ambiguous
