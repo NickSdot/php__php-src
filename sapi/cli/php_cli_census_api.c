@@ -22,6 +22,10 @@ const char *const php_cli_census_symbol_families[CENSUS_SYMBOL_FAMILY_COUNT] = {
 	[CENSUS_SYMBOL_CONSTANT] = "constants",
 	[CENSUS_SYMBOL_CLASS_CONSTANT] = "class_constants",
 	[CENSUS_SYMBOL_ATTRIBUTE] = "attributes",
+	[CENSUS_SYMBOL_PROPERTY] = "properties",
+	[CENSUS_SYMBOL_VARIABLE] = "variables",
+	[CENSUS_SYMBOL_STREAM_WRAPPER] = "stream_wrappers",
+	[CENSUS_SYMBOL_STREAM_FILTER] = "stream_filters",
 };
 
 const char *const php_cli_census_symbol_uses[CENSUS_SYMBOL_USE_COUNT] = {
@@ -33,6 +37,31 @@ const char *const php_cli_census_symbol_uses[CENSUS_SYMBOL_USE_COUNT] = {
 	[CENSUS_SYMBOL_INSTANCEOF] = "instanceof",
 	[CENSUS_SYMBOL_READ] = "read",
 	[CENSUS_SYMBOL_APPLIED] = "applied",
+	[CENSUS_SYMBOL_WRITE] = "write",
+	[CENSUS_SYMBOL_ISSET] = "isset",
+	[CENSUS_SYMBOL_UNSET] = "unset",
+	[CENSUS_SYMBOL_REFERENCE] = "reference",
+};
+
+static const char *const census_predefined_variables[] = {"argc", "argv", "http_response_header"};
+static const char *const census_filter_functions[] = {"stream_filter_append", "stream_filter_prepend"};
+
+static const struct {
+	const char *name;
+	const char *factory_pattern;
+} census_filters[CENSUS_FILTER_COUNT] = {
+	[CENSUS_FILTER_DECHUNK] = {"dechunk", NULL},
+	[CENSUS_FILTER_ROT13] = {"string.rot13", NULL},
+	[CENSUS_FILTER_TOUPPER] = {"string.toupper", NULL},
+	[CENSUS_FILTER_TOLOWER] = {"string.tolower", NULL},
+	[CENSUS_FILTER_BASE64_ENCODE] = {"convert.base64-encode", "convert.*"},
+	[CENSUS_FILTER_BASE64_DECODE] = {"convert.base64-decode", "convert.*"},
+	[CENSUS_FILTER_QUOTED_PRINTABLE_ENCODE] = {"convert.quoted-printable-encode", "convert.*"},
+	[CENSUS_FILTER_QUOTED_PRINTABLE_DECODE] = {"convert.quoted-printable-decode", "convert.*"},
+	[CENSUS_FILTER_ZLIB_INFLATE] = {"zlib.inflate", "zlib.*"},
+	[CENSUS_FILTER_ZLIB_DEFLATE] = {"zlib.deflate", "zlib.*"},
+	[CENSUS_FILTER_BZIP2_COMPRESS] = {"bzip2.compress", "bzip2.*"},
+	[CENSUS_FILTER_BZIP2_DECOMPRESS] = {"bzip2.decompress", "bzip2.*"},
 };
 
 static bool census_public_module(const zend_module_entry *module)
@@ -84,6 +113,112 @@ bool php_cli_census_class_constant(const zend_class_entry *ce, zend_string *name
 	const zend_class_constant *constant = zend_hash_find_ptr(&ce->constants_table, name);
 	return constant && (ZEND_CLASS_CONST_FLAGS(constant) & ZEND_ACC_PUBLIC)
 		&& census_public_class(constant->ce);
+}
+
+const zend_property_info *php_cli_census_property(const zend_class_entry *ce, zend_string *name)
+{
+	const zend_property_info *property = zend_hash_find_ptr(&ce->properties_info, name);
+	return property && (property->flags & ZEND_ACC_PUBLIC) && census_public_class(property->ce) ? property : NULL;
+}
+
+zend_string *php_cli_census_property_name(const zend_class_entry *ce, const zend_string *name)
+{
+	return zend_string_concat3(ZSTR_VAL(ce->name), ZSTR_LEN(ce->name), "::$", 3, ZSTR_VAL(name), ZSTR_LEN(name));
+}
+
+bool php_cli_census_variable(const zend_string *name)
+{
+	for (size_t i = 0; i < sizeof(census_predefined_variables) / sizeof(census_predefined_variables[0]); i++) {
+		const char *registered = census_predefined_variables[i];
+		if (zend_string_equals_cstr(name, registered, strlen(registered))) {
+			return true;
+		}
+	}
+	return zend_hash_exists(CG(auto_globals), name);
+}
+
+zend_string *php_cli_census_stream_wrapper(const zend_string *path)
+{
+	enum { MAX_SCHEME_LENGTH = 64 };
+	const char *value = ZSTR_VAL(path);
+	const char *colon = memchr(value, ':', MIN(ZSTR_LEN(path), MAX_SCHEME_LENGTH + 1));
+	if (!colon || colon - value < 2) {
+		return NULL;
+	}
+	const size_t length = colon - value;
+	const size_t suffix = ZSTR_LEN(path) - length - 1;
+	if (!(suffix >= 2 && memcmp(colon + 1, "//", 2) == 0)
+			&& !(length == sizeof("data") - 1 && memcmp(value, "data", length) == 0)) {
+		return NULL;
+	}
+	if (memchr(value, '\0', ZSTR_LEN(path))) {
+		return NULL;
+	}
+	const HashTable *wrappers = php_stream_get_url_stream_wrappers_hash_global();
+	if (zend_hash_str_exists(wrappers, value, length)) {
+		return zend_string_init(value, length, false);
+	}
+	/* Only the scheme is inspected. The address and the remainder stay private. */
+	zend_string *scheme = zend_string_alloc(length, false);
+	zend_str_tolower_copy(ZSTR_VAL(scheme), value, length);
+	ZSTR_VAL(scheme)[length] = '\0';
+	if (zend_hash_exists(wrappers, scheme)) {
+		return scheme;
+	}
+	zend_string_release(scheme);
+	return NULL;
+}
+
+static bool census_filter_available(census_filter filter)
+{
+	const char *pattern = census_filters[filter].factory_pattern;
+	const char *registered = pattern ? pattern : census_filters[filter].name;
+	return zend_hash_str_exists(php_get_stream_filters_hash_global(), registered, strlen(registered));
+}
+
+census_filter php_cli_census_stream_filter(const zend_string *name)
+{
+	for (census_filter filter = CENSUS_FILTER_NONE + 1; filter < CENSUS_FILTER_COUNT; filter++) {
+		const char *registered = census_filters[filter].name;
+		const size_t length = strlen(registered);
+		if (ZSTR_LEN(name) != length) {
+			continue;
+		}
+		const char *pattern = census_filters[filter].factory_pattern;
+		/* Wildcard factories match their prefix exactly and accept case variants in these selectors. */
+		bool matches = memcmp(ZSTR_VAL(name), registered, length) == 0;
+		if (!matches && pattern) {
+			const size_t prefix = strlen(pattern) - 1;
+			matches = memcmp(ZSTR_VAL(name), registered, prefix) == 0
+				&& zend_binary_strcasecmp(ZSTR_VAL(name) + prefix, length - prefix,
+					registered + prefix, length - prefix) == 0;
+		}
+		if (matches && census_filter_available(filter)) {
+			return filter;
+		}
+	}
+	return CENSUS_FILTER_NONE;
+}
+
+const char *php_cli_census_filter_name(census_filter filter)
+{
+	return census_filters[filter].name;
+}
+
+int php_cli_census_filter_parameter(const zend_internal_function *signature)
+{
+	for (size_t i = 0; i < sizeof(census_filter_functions) / sizeof(census_filter_functions[0]); i++) {
+		const char *function = census_filter_functions[i];
+		if (!zend_string_equals_cstr(signature->function_name, function, strlen(function))) {
+			continue;
+		}
+		for (uint32_t position = 0; signature->arg_info && position < signature->num_args; position++) {
+			if (zend_string_equals_literal(signature->arg_info[position].name, "filter_name")) {
+				return position;
+			}
+		}
+	}
+	return -1;
 }
 
 static bool census_public_constant(const zend_constant *constant)
@@ -212,6 +347,14 @@ void php_cli_census_api_rules(zval *report)
 				zend_string_release(name);
 			}
 		} ZEND_HASH_FOREACH_END();
+		zend_string *property_name;
+		ZEND_HASH_FOREACH_STR_KEY(&ce->properties_info, property_name) {
+			if (php_cli_census_property(ce, property_name)) {
+				zend_string *name = php_cli_census_property_name(ce, property_name);
+				zend_hash_add_empty_element(Z_ARRVAL(families[CENSUS_SYMBOL_PROPERTY]), name);
+				zend_string_release(name);
+			}
+		} ZEND_HASH_FOREACH_END();
 	} ZEND_HASH_FOREACH_END();
 
 	const zend_constant *constant;
@@ -220,6 +363,45 @@ void php_cli_census_api_rules(zval *report)
 			zend_hash_add_empty_element(Z_ARRVAL(families[CENSUS_SYMBOL_CONSTANT]), constant->name);
 		}
 	} ZEND_HASH_FOREACH_END();
+	HashTable *variables = Z_ARRVAL(families[CENSUS_SYMBOL_VARIABLE]);
+	zend_string *variable;
+	ZEND_HASH_FOREACH_STR_KEY(CG(auto_globals), variable) {
+		zend_string *name = zend_string_concat2(ZEND_STRL("$"), ZSTR_VAL(variable), ZSTR_LEN(variable));
+		zend_hash_add_empty_element(variables, name);
+		zend_string_release(name);
+	} ZEND_HASH_FOREACH_END();
+	for (size_t i = 0; i < sizeof(census_predefined_variables) / sizeof(census_predefined_variables[0]); i++) {
+		const char *variable_name = census_predefined_variables[i];
+		zend_string *name = zend_string_concat2(ZEND_STRL("$"), variable_name, strlen(variable_name));
+		zend_hash_add_empty_element(variables, name);
+		zend_string_release(name);
+	}
+	zend_string *wrapper;
+	ZEND_HASH_FOREACH_STR_KEY(php_stream_get_url_stream_wrappers_hash_global(), wrapper) {
+		zend_hash_add_empty_element(Z_ARRVAL(families[CENSUS_SYMBOL_STREAM_WRAPPER]), wrapper);
+	} ZEND_HASH_FOREACH_END();
+	zval selectors, function_selectors;
+	array_init(&selectors);
+	for (census_filter filter = CENSUS_FILTER_NONE + 1; filter < CENSUS_FILTER_COUNT; filter++) {
+		if (census_filter_available(filter)) {
+			const char *selector = php_cli_census_filter_name(filter);
+			zend_hash_str_add_empty_element(Z_ARRVAL(families[CENSUS_SYMBOL_STREAM_FILTER]), selector, strlen(selector));
+			add_next_index_string(&selectors, selector);
+		}
+	}
+	array_init(&function_selectors);
+	for (size_t i = 0; i < sizeof(census_filter_functions) / sizeof(census_filter_functions[0]); i++) {
+		const char *name = census_filter_functions[i];
+		const zend_internal_function *signature = php_cli_census_signature(name, strlen(name));
+		const int position = signature ? php_cli_census_filter_parameter(signature) : -1;
+		if (position >= 0) {
+			zval parameters, allowed;
+			array_init(&parameters);
+			ZVAL_COPY(&allowed, &selectors);
+			add_assoc_zval(&parameters, ZSTR_VAL(signature->arg_info[position].name), &allowed);
+			add_assoc_zval(&function_selectors, name, &parameters);
+		}
+	}
 	for (size_t i = 0; i < CENSUS_SYMBOL_FAMILY_COUNT; i++) {
 		HashTable *family = Z_ARRVAL(families[i]);
 		zend_hash_sort(family, census_compare_function_names, false);
@@ -240,6 +422,8 @@ void php_cli_census_api_rules(zval *report)
 	add_assoc_zval(report, "functions", &functions);
 	add_assoc_zval(report, "methods", &methods);
 	add_assoc_zval(report, "symbols", &symbols);
+	add_assoc_zval(report, "public_selectors", &selectors);
+	add_assoc_zval(report, "function_selectors", &function_selectors);
 	zval syntax;
 	array_init_size(&syntax, CENSUS_SYNTAX_COUNT);
 	for (size_t i = 0; i < CENSUS_SYNTAX_COUNT; i++) {

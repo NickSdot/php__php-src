@@ -326,6 +326,13 @@ static void census_report_argument(zval *argument, census_call_argument fact, co
 		[CENSUS_VALUE_PROPERTY] = {"unknown", NULL, "property"},
 		[CENSUS_VALUE_CLOSURE] = {"object", "closure", "closure"},
 		[CENSUS_VALUE_NEW] = {"object", NULL, "new"},
+		[CENSUS_VALUE_CAST_NULL] = {"null", NULL, "operator"},
+		[CENSUS_VALUE_CAST_BOOL] = {"bool", NULL, "operator"},
+		[CENSUS_VALUE_CAST_INT] = {"int", NULL, "operator"},
+		[CENSUS_VALUE_CAST_FLOAT] = {"float", NULL, "operator"},
+		[CENSUS_VALUE_CAST_STRING] = {"string", NULL, "operator"},
+		[CENSUS_VALUE_CAST_ARRAY] = {"array", NULL, "operator"},
+		[CENSUS_VALUE_CAST_OBJECT] = {"object", NULL, "operator"},
 	};
 	array_init(argument);
 	add_assoc_string(argument, "parameter", name);
@@ -344,6 +351,9 @@ static void census_report_argument(zval *argument, census_call_argument fact, co
 	add_assoc_zval(argument, "types", &types);
 	add_assoc_zval(argument, "traits", &traits);
 	add_assoc_string(argument, "expression", values[fact.value].expression);
+	if (fact.filter != CENSUS_FILTER_NONE) {
+		add_assoc_string(argument, "public_selector", php_cli_census_filter_name(fact.filter));
+	}
 }
 
 static zval *census_call_entry(zval *calls_by_name, const char *name, size_t length)
@@ -463,12 +473,6 @@ static void census_report_symbols(zval *symbols, const census_source_facts *fact
 			convert_to_object(&families[i]);
 		}
 		add_assoc_zval(symbols, php_cli_census_symbol_families[i], &families[i]);
-	}
-	static const char *const unavailable[] = {"properties", "variables", "stream_wrappers", "stream_filters"};
-	for (size_t i = 0; i < sizeof(unavailable) / sizeof(unavailable[0]); i++) {
-		zval empty;
-		object_init(&empty);
-		add_assoc_zval(symbols, unavailable[i], &empty);
 	}
 }
 

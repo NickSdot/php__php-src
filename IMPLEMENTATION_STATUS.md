@@ -42,8 +42,20 @@ inherited. Variable receivers contribute unresolved coverage. The scanner
 records built-in class instantiation, inheritance and interface references,
 type references, `instanceof`, public constant reads and built-in
 attribute use. A `::class` name that resolves to a registered class is
-marked known without exporting the operand. Properties, predefined
-variables, stream wrappers and stream filters still need collectors.
+marked known without exporting the operand.
+
+Property facts use registered public members on directly constructed or
+static receivers. Predefined variable facts count exact spellings and access
+context. They express source occurrences. A variable's runtime definition
+depends on scope and SAPI.
+
+Stream wrapper facts retain only the canonical scheme from literal path
+operands in selected filesystem APIs and include expressions. The scanner
+reads the registered scheme table without invoking wrappers. Stream filter
+facts recognize concrete public selectors for `stream_filter_append` and
+`stream_filter_prepend`. The call record keeps the selector with the option
+type, including types established by a cast. The build rules export the
+allowed selector values and their function and parameter bindings.
 
 The scanner reads regular `.php` files, skips nested symlinks and VCS
 directories, and deduplicates hard-linked files. Limits include 4 MiB per
@@ -119,9 +131,10 @@ connection in this implementation.
 
 ## Verification
 
-- The latest CLI run passed all 15 selected PHPTs on macOS arm64, including
-  consent changes, release switching, snapshot rotation, custom dependency
-  roots, symlinks, hard-link deduplication and a non-execution sentinel.
+- The latest CLI run passed all 16 selected PHPTs on macOS arm64, including
+  public properties, variable access contexts, stream selectors, consent
+  changes, release switching, snapshot rotation, custom dependency roots,
+  symlinks, hard-link deduplication and a non-execution sentinel.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
@@ -139,7 +152,9 @@ connection in this implementation.
   in source, JSON, and diagnostics.
 - The handoff's offline validator passed. The synthetic and Laravel.io
   reports passed the example schema with the nullable local fields and the
-  allowlists and signatures populated from the generated rules. The build
+  allowlists and signatures populated from the generated rules. The schema
+  checks rejected private names in the four added symbol families, unknown
+  selectors, and known selectors on the wrong parameter or API. The build
   exported 2,195 function names and 4,777 public method entries. The
   Laravel.io source-only check covered 22 public function names and one
   public method. It observed 29 syntax categories and eight offset tuples
@@ -160,5 +175,5 @@ and configuration coverage, native platform coverage, and the full
 Laravel.io comparison.
 The local proof uses POSIX APIs and has been tested on macOS. A wider
 public artifact catalogue, accepted receipts and submission remain open.
-The collector covers the compiled grammar and its current bounded inference. A generated
-contract and the full 107-proposal coverage audit remain pending.
+The collector covers the compiled grammar and its current bounded inference.
+A generated contract and the full 107-proposal coverage audit remain pending.

@@ -44,7 +44,31 @@ enum {
 	CENSUS_VALUE_PROPERTY,
 	CENSUS_VALUE_CLOSURE,
 	CENSUS_VALUE_NEW,
+	CENSUS_VALUE_CAST_NULL,
+	CENSUS_VALUE_CAST_BOOL,
+	CENSUS_VALUE_CAST_INT,
+	CENSUS_VALUE_CAST_FLOAT,
+	CENSUS_VALUE_CAST_STRING,
+	CENSUS_VALUE_CAST_ARRAY,
+	CENSUS_VALUE_CAST_OBJECT,
 };
+
+typedef enum {
+	CENSUS_FILTER_NONE,
+	CENSUS_FILTER_DECHUNK,
+	CENSUS_FILTER_ROT13,
+	CENSUS_FILTER_TOUPPER,
+	CENSUS_FILTER_TOLOWER,
+	CENSUS_FILTER_BASE64_ENCODE,
+	CENSUS_FILTER_BASE64_DECODE,
+	CENSUS_FILTER_QUOTED_PRINTABLE_ENCODE,
+	CENSUS_FILTER_QUOTED_PRINTABLE_DECODE,
+	CENSUS_FILTER_ZLIB_INFLATE,
+	CENSUS_FILTER_ZLIB_DEFLATE,
+	CENSUS_FILTER_BZIP2_COMPRESS,
+	CENSUS_FILTER_BZIP2_DECOMPRESS,
+	CENSUS_FILTER_COUNT,
+} census_filter;
 
 enum {
 	CENSUS_RESULT_UNKNOWN,
@@ -88,10 +112,12 @@ enum {
 typedef struct {
 	uint8_t form;
 	uint8_t value;
+	uint8_t filter;
 } census_call_argument;
 
 /* Shapes are byte-array hash keys and contain only closed categories. */
-_Static_assert(sizeof(census_call_argument) == 2, "Unexpected padding in Census call argument");
+_Static_assert(sizeof(census_call_argument) == 3, "Unexpected padding in Census call argument");
+_Static_assert(CENSUS_FILTER_COUNT <= UINT8_MAX, "Census filter does not fit in a call shape");
 
 typedef enum {
 	CENSUS_SYMBOL_CLASS,
@@ -101,6 +127,10 @@ typedef enum {
 	CENSUS_SYMBOL_CONSTANT,
 	CENSUS_SYMBOL_CLASS_CONSTANT,
 	CENSUS_SYMBOL_ATTRIBUTE,
+	CENSUS_SYMBOL_PROPERTY,
+	CENSUS_SYMBOL_VARIABLE,
+	CENSUS_SYMBOL_STREAM_WRAPPER,
+	CENSUS_SYMBOL_STREAM_FILTER,
 	CENSUS_SYMBOL_FAMILY_COUNT,
 } census_symbol_family;
 
@@ -113,6 +143,10 @@ typedef enum {
 	CENSUS_SYMBOL_INSTANCEOF,
 	CENSUS_SYMBOL_READ,
 	CENSUS_SYMBOL_APPLIED,
+	CENSUS_SYMBOL_WRITE,
+	CENSUS_SYMBOL_ISSET,
+	CENSUS_SYMBOL_UNSET,
+	CENSUS_SYMBOL_REFERENCE,
 	CENSUS_SYMBOL_USE_COUNT,
 } census_symbol_use;
 
@@ -252,6 +286,13 @@ const zend_internal_function *php_cli_census_signature(const char *name, size_t 
 const zend_class_entry *php_cli_census_class(const char *name, size_t length);
 const zend_internal_function *php_cli_census_method(const zend_class_entry *ce, const char *name, size_t length);
 bool php_cli_census_class_constant(const zend_class_entry *ce, zend_string *name);
+const zend_property_info *php_cli_census_property(const zend_class_entry *ce, zend_string *name);
+zend_string *php_cli_census_property_name(const zend_class_entry *ce, const zend_string *name);
+bool php_cli_census_variable(const zend_string *name);
+zend_string *php_cli_census_stream_wrapper(const zend_string *path);
+census_filter php_cli_census_stream_filter(const zend_string *name);
+const char *php_cli_census_filter_name(census_filter filter);
+int php_cli_census_filter_parameter(const zend_internal_function *signature);
 const zend_constant *php_cli_census_constant(zend_string *name);
 bool php_cli_census_attribute(const zend_class_entry *ce);
 census_symbol_family php_cli_census_class_family(const zend_class_entry *ce);
