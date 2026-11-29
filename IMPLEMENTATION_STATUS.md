@@ -225,12 +225,35 @@ An independent PHP tokenizer counted 453 application PHP files and matched
 all eight cast spelling buckets. The report remains partial and includes
 unresolved calls and skipped files.
 
-One warm run per tree on macOS arm64 gave these measurements.
+## Resource measurements
 
-| Tree | Wall time | Peak RSS | JSON bytes | Gzipped bytes |
-| --- | ---: | ---: | ---: | ---: |
-| Application source | 0.151 s | 30.4 MiB | 40,855 | 2,867 |
-| Application and installed dependencies | 2.511 s | 36.5 MiB | 1,301,489 | 35,800 |
+Measured `fcbcac69a8e` on macOS arm64. Each export used a separate CLI
+process. The first export followed fixture preparation. The OS file cache
+was left in place. Warm wall time and peak RSS are medians of the following
+three exports. Candidate bytes total the staged PHP files, including files
+later skipped by traversal or parser limits. OS-level bytes read remain
+unmeasured.
+
+| Tree | PHP files | Candidate bytes | First export | Warm export | Peak RSS | JSON bytes | Gzip bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small procedural fixture | 30 | 2,060 | 0.073 s | 0.062 s | 28.30 MiB | 7,457 | 1,533 |
+| Laravel.io source | 453 | 727,860 | 0.126 s | 0.087 s | 30.77 MiB | 82,990 | 4,301 |
+| Laravel.io with dependencies | 16,105 | 80,236,523 | 2.837 s | 1.189 s | 39.39 MiB | 1,852,405 | 48,030 |
+| Synthetic monorepo | 3,200 | 347,600 | 0.125 s | 0.126 s | 28.33 MiB | 7,012 | 1,469 |
+| Generated-code boundaries | 4 | 9,192,630 | 0.071 s | 0.071 s | 37.34 MiB | 6,197 | 1,334 |
+
+The generated-code sample included two parsed files, one file above the
+lexer-event limit and one above the read-size limit. The monorepo sample
+used 40 directories with 80 short class files each.
+
+The upstream baseline and the feature CLI used identical configure flags.
+The unstripped binary grew from 28,863,280 to 28,965,040 bytes. Across 120
+alternating pairs of `-n -r 'echo 42;'`, median times were 55.357 ms for the
+baseline and 55.135 ms for the feature. The median difference within a
+pair was −0.109 ms. Across 32 pairs that ran an eight-million-iteration PHP
+loop, the medians were 99.567 ms and 99.311 ms, with a median paired
+difference of 0.003 ms. Both variants completed identical workloads. These
+are measurements on one host.
 
 ## Reference submission receiver
 
@@ -325,6 +348,11 @@ argument shapes.
   `exit` behavior, and tokenizer parsing. Serial regeneration followed a
   parallel Bison output rename failure. The build's unrelated `dl_test`
   module was omitted after a Darwin libtool link failure.
+- A separate macOS CLI configured with `--disable-all --enable-cli
+  --disable-cgi --disable-phpdbg` passed 20 PHPTs and all 12 receiver tests.
+  Three PHPTs skipped because they need optional DOM or POSIX support.
+  Census export and build rules also worked on that build. Its extension
+  set excluded zlib and the optional sockets extension.
 - A scratch Composer install with plugins and scripts disabled produced
   the expected public archive. Census reported `verified_public`. Appending
   one byte to a package file changed the result to `locally_measured` and
@@ -341,11 +369,11 @@ argument shapes.
   selectors, known selectors on the wrong parameter or API, unknown candidate
   names and contexts, and unbucketed candidate counts. The build
   exported 2,195 function names and 4,777 public method entries.
-- FPM passed a configuration smoke test, and the binary contained no Census
-  symbols. The ordinary CLI still accepts `--census` as a script argument
-  after the option separator. The initial Darwin CLI comparison measured
-  2,112 additional file bytes. Ordinary CLI dispatch adds a first-argument
-  comparison. Startup latency remains unmeasured.
+- The FPM binary contained no Census symbols. A one-worker FPM pool served
+  40 ordinary FastCGI requests without creating Census state in a disposable
+  home directory. The ordinary CLI still accepts `--census` as a script
+  argument after the option separator. Ordinary CLI dispatch adds a
+  first-argument comparison.
 
 ## Remaining work
 
