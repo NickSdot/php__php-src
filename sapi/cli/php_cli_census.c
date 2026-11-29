@@ -397,6 +397,8 @@ static const char *const census_guard_names[CENSUS_GUARD_COUNT] = {
 	[CENSUS_GUARD_CLASS_EXISTS] = "class_exists",
 };
 
+static void census_report_callback(zval *call, const census_callback_effect *effect);
+
 static void census_report_calls(zval *functions, zval *methods, const census_source_facts *facts)
 {
 	array_init(functions);
@@ -428,7 +430,9 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		}
 
 		const uint8_t guard = (uint8_t) ZSTR_VAL(key)[name_length + 2];
-		const size_t argument_offset = name_length + 1 + CENSUS_CALL_HEADER_BYTES;
+		const bool has_callback = ZSTR_VAL(key)[name_length + 3] != 0;
+		const size_t effect_offset = name_length + 1 + CENSUS_CALL_HEADER_BYTES;
+		const size_t argument_offset = effect_offset + (has_callback ? sizeof(census_callback_effect) : 0);
 		const char *argument_bytes = ZSTR_VAL(key) + argument_offset;
 		const size_t argument_count = (ZSTR_LEN(key) - argument_offset) / sizeof(census_call_argument);
 		zval arguments, row;
@@ -455,6 +459,11 @@ static void census_report_calls(zval *functions, zval *methods, const census_sou
 		}
 		if (receiver) {
 			add_assoc_str(&row, "receiver", zend_string_copy(receiver->name));
+		}
+		if (has_callback) {
+			census_callback_effect effect;
+			memcpy(&effect, ZSTR_VAL(key) + effect_offset, sizeof(effect));
+			census_report_callback(&row, &effect);
 		}
 		zval *calls = zend_hash_str_find(Z_ARRVAL_P(entry), ZEND_STRL("calls"));
 		add_next_index_zval(calls, &row);
@@ -620,6 +629,35 @@ static const char *const census_offset_types[CENSUS_TYPE_COUNT] = {
 	[CENSUS_TYPE_ARRAY] = "array",
 	[CENSUS_TYPE_OBJECT] = "object",
 };
+
+static void census_report_evidence(zval *row, const char *name, census_evidence evidence)
+{
+	if (evidence == CENSUS_EVIDENCE_UNKNOWN) {
+		add_assoc_null(row, name);
+	} else {
+		add_assoc_bool(row, name, evidence == CENSUS_EVIDENCE_YES);
+	}
+}
+
+static void census_report_callback(zval *call, const census_callback_effect *effect)
+{
+	zval row, types, relations;
+	array_init(&row);
+	add_assoc_string(&row, "kind", "callback_effect");
+	array_init(&types);
+	for (size_t i = 0; i < CENSUS_TYPE_COUNT; i++) {
+		if (effect->return_types & (1u << i)) {
+			add_next_index_string(&types, census_offset_types[i]);
+		}
+	}
+	add_assoc_zval(&row, "return_types", &types);
+	census_report_evidence(&row, "direct_output", effect->direct_output);
+	census_report_evidence(&row, "transitive_output", effect->transitive_output);
+	census_report_evidence(&row, "fallthrough", effect->fallthrough);
+	array_init(&relations);
+	add_next_index_zval(&relations, &row);
+	add_assoc_zval(call, "relations", &relations);
+}
 
 static void census_report_array_offsets(zval *rows, const census_source_facts *facts)
 {

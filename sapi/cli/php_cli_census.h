@@ -15,7 +15,7 @@
 
 enum {
 	CENSUS_MAX_CALL_ARGUMENTS = 64,
-	CENSUS_CALL_HEADER_BYTES = 2,
+	CENSUS_CALL_HEADER_BYTES = 3,
 	CENSUS_MAX_CALL_SHAPES = 1024,
 	CENSUS_MAX_SYMBOL_USES = 4096,
 	CENSUS_MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024,
@@ -323,6 +323,19 @@ typedef enum {
 	CENSUS_TYPE_OBJECT,
 	CENSUS_TYPE_COUNT,
 } census_value_type;
+
+typedef enum {
+	CENSUS_EVIDENCE_UNKNOWN,
+	CENSUS_EVIDENCE_NO,
+	CENSUS_EVIDENCE_YES,
+} census_evidence;
+
+typedef struct {
+	uint8_t return_types;
+	uint8_t direct_output;
+	uint8_t transitive_output;
+	uint8_t fallthrough;
+} census_callback_effect;
 
 enum {
 	CENSUS_INCREMENT,

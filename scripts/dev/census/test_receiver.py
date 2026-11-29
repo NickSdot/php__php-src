@@ -39,6 +39,7 @@ class ReceiverTest(unittest.TestCase):
                 stream_filter_append($stream, 'dechunk', params: []);
                 $function = strlen(...);
                 if (function_exists('strlen')) { strlen('x'); }
+                ob_start(static fn () => 'PrivateOutputCanary');
                 const PrivateConstantCanary = 1;
                 define('PrivateConstantCanary', 2);
             """)
@@ -238,6 +239,9 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report["application"]["keyword_matches"].update({"private": {"class_declaration": "1"}}),
             lambda report: report["application"]["increments"][0].update({"operand_types": ["object"]}),
             lambda report: report["application"]["functions"]["strlen"]["calls"][0].update({"guard": "extension_loaded"}),
+            lambda report: report["application"]["functions"]["ob_start"]["calls"][0]["relations"][0].update({"callback": "private_canary"}),
+            lambda report: report["application"]["functions"]["ob_start"]["calls"][0]["relations"][0].update({"transitive_output": 1}),
+            lambda report: report["application"]["functions"]["strlen"]["calls"][0].update({"relations": []}),
             lambda report: report["application"]["constant_redeclarations"][0].update({
                 "declarations": ["class_constant", "define_call"],
             }),
@@ -264,6 +268,12 @@ class ReceiverTest(unittest.TestCase):
         }])
         self.assertEqual(report["application"]["guards"], {"function_exists": "1"})
         self.assertEqual(report["application"]["functions"]["strlen"]["calls"][0]["guard"], "function_exists")
+        callback = report["application"]["functions"]["ob_start"]["calls"][0]
+        self.assertEqual(callback["arguments"][0]["types"], ["object"])
+        self.assertEqual(callback["relations"], [{
+            "kind": "callback_effect", "return_types": ["string"], "direct_output": False,
+            "transitive_output": False, "fallthrough": False,
+        }])
         self.assertEqual(report["application"]["constant_redeclarations"], [{
             "declarations": ["global_constant", "define_call"], "overlap": "same_path", "count": "1",
         }])

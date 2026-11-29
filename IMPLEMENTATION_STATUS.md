@@ -136,6 +136,16 @@ pinned Laravel.io exports passed the updated contract. The application
 reported `function_exists` guards and installed dependencies reported all
 four guard categories.
 
+Confirmed `ob_start()` calls link inline closures, arrow functions and
+uniquely indexed file-local functions to return and output categories. The
+same call row retains the mapped callback argument and its body facts.
+`echo` and `print` contribute direct output evidence. A resolved direct
+call to a local helper or a selected built-in output function can contribute
+transitive evidence. Nested declarations have their own execution scope.
+Conditional bindings, unresolved calls and deeper call chains remain
+unknown. An analysis walks at most 512 nodes per body, 4,096 per file and
+48 AST levels. The report contains no callback names or literal values.
+
 Architecture facts include physical lines and namespace counts for parsed
 files, declaration shapes, and type histograms for parameters, returns,
 properties and class constants. Property rows preserve visibility, static
@@ -351,19 +361,19 @@ The public transport and logging review remains open.
 
 The [coverage audit](RFC_COVERAGE.md) maps all 107 proposal IDs to tested
 observations and remaining limits. It records 40 verified subsets,
-59 partial observations and eight unavailable observations for this build.
+61 partial observations and six unavailable observations for this build.
 The public probes exercised 142 call targets, 27 symbol reads and 24 named
 argument shapes.
 
 ## Verification
 
-- The latest CLI run passed all 25 selected PHPTs on macOS arm64, including
+- The latest CLI run passed all 26 selected PHPTs on macOS arm64, including
   candidate contexts, local class and namespace evidence, public properties,
   variable access contexts, stream selectors, increment tuples, guards,
   constant declaration pairs, declaration and property facts, consent
   changes, release switching, snapshot rotation, PSR-4 path and case checks, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
-  AddressSanitizer passed the same 25 tests with `USE_ZEND_ALLOC=0`.
+  AddressSanitizer passed the same 26 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and

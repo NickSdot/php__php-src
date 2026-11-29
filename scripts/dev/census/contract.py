@@ -257,7 +257,8 @@ class ReportContract:
                 keys += ("receiver",)
             seen = set()
             for raw_call in calls:
-                call = fields(raw_call, keys, ("guard",))
+                optional = ("guard", "relations") if family == "functions" and name == "ob_start" else ("guard",)
+                call = fields(raw_call, keys, optional)
                 self.count(call["count"], positive=True)
                 require(call["resolution"] == "confirmed")
                 choice(call["result_use"], self.vocabulary["result_uses"])
@@ -266,8 +267,24 @@ class ReportContract:
                 if family == "methods":
                     require(call["receiver"] == name.split("::", 1)[0])
                 self.arguments(call["arguments"], signature, selectors)
+                if "relations" in call:
+                    self.output_callback(call)
                 self.add_tuple(seen, call)
         return shapes
+
+    def output_callback(self, call):
+        callback = call["arguments"][0]
+        require(callback["parameter"] == "callback" and callback["form"] != "omitted")
+        require((callback["types"], callback["expression"]) in ((["object"], "closure"), (["string"], "literal")))
+        relations = sequence(call["relations"], 1)
+        require(len(relations) == 1)
+        effect = fields(relations[0], ("kind", "return_types", "direct_output", "transitive_output", "fallthrough"))
+        require(effect["kind"] == "callback_effect")
+        allowed = self.vocabulary["offset_types"]
+        observed = self.distinct_choices(effect["return_types"], allowed)
+        require(observed and observed == sorted(observed, key=allowed.index))
+        for key in ("direct_output", "transitive_output", "fallthrough"):
+            require(effect[key] is None or type(effect[key]) is bool)
 
     def arguments(self, value, signature, selectors):
         arguments = sequence(value, self.limits["call_arguments"])

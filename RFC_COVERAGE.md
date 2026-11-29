@@ -28,6 +28,7 @@ absent from the build.
 | [Keywords](sapi/cli/tests/census_keyword_candidates.phpt), [class name resolution](sapi/cli/tests/census_class_name_resolution.phpt) | Candidate contexts and case variants, direct aliases, file-local class and namespace evidence |
 | [Configuration](sapi/cli/tests/census_configuration.phpt), [isolated startup](sapi/cli/tests/census_preload.phpt) | Allowlisted raw INI categories and unavailable observations, isolated startup with workload sentinels |
 | [Build environment](sapi/cli/tests/census_build_environment.phpt) | Public registered modules, built-in PDO drivers, ODBC manager and LDAP provider evidence |
+| [Output callbacks](sapi/cli/tests/census_output_callbacks.phpt) | Inline and named callback binding, aggregate return types, fallthrough, direct writes, one-hop output and unresolved effects |
 
 Run the public probes with a built CLI.
 
@@ -52,8 +53,8 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.4-11 | CSV escape | Partial | Omitted escape slots in the three global CSV functions and the tested `SplFileObject` methods. Same-object CSV control settings and their effects remain unresolved. |
 | PHP-8.4-12 | E_STRICT | Partial | Direct `E_STRICT` reads and `error_reporting` call shapes. Masks, directive values and use as a specific argument are unavailable. |
 | PHP-8.4-13 | strtok | Verified | One positional argument with an omitted token and two named slots with a one-byte token. Unresolved unpacking stays in coverage. |
-| PHP-8.4-14 | Output callback returns | Unavailable | `ob_start` is recognized. Callback binding, return categories and fallthrough are unavailable. |
-| PHP-8.4-15 | Output callback writes | Unavailable | `ob_start` is recognized. Direct and transitive output from its callback are unavailable. |
+| PHP-8.4-14 | Output callback returns | Partial | Confirmed `ob_start` calls retain return categories and fallthrough evidence for inline closures, arrow functions and uniquely indexed file-local functions. Dynamic bindings, branch outcomes and unresolved return expressions remain unknown. |
+| PHP-8.4-15 | Output callback writes | Partial | The same call shape records direct `echo` and `print` and output through one resolved helper call. Dynamic calls, nested execution scopes and deeper effects remain unresolved. |
 | PHP-8.4-16 | file_put_contents data | Partial | A named array data argument is distinguishable from a null sample. Array shape, element types and values remain unknown. |
 | PHP-8.4-17 | MySQLi ping | Partial | Procedural call and first-class callable, plus method call on a proved receiver. Stored or dynamic callable targets remain unknown. |
 | PHP-8.4-18 | MySQLi refresh | Partial | Procedural and method calls with individual option slots. Public refresh flags and their join with a call are unavailable. |
