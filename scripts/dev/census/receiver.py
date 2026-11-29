@@ -14,7 +14,7 @@ import sqlite3
 import stat
 import time
 
-from contract import ReportContract, check_wire_limit
+from contract import ReportAdmission, check_wire_limit
 
 
 TOKEN_BYTES = 32
@@ -71,7 +71,7 @@ def private_database(directory):
 
 class Receiver:
     def __init__(self, directory, build_rules, clock=time.time):
-        self.contract = ReportContract(build_rules)
+        self.contract = ReportAdmission(build_rules)
         self.database_path = private_database(directory)
         self.clock = clock
         with closing(sqlite3.connect(self.database_path, timeout=5)) as database, database:

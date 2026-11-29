@@ -1,4 +1,4 @@
-"""Validate upload reports against the rules emitted by a trusted Census build."""
+"""Validate upload reports against rules emitted by trusted Census builds."""
 
 import json
 import zlib
@@ -95,10 +95,11 @@ def read_report(payload, encoding, limit):
     require(0 < len(payload) <= limit)
     bound_structure(payload)
     try:
-        return json.loads(payload.decode("utf-8"), object_pairs_hook=unique_object,
-                          parse_int=parse_integer, parse_float=reject_number, parse_constant=reject_number)
+        report = json.loads(payload.decode("utf-8"), object_pairs_hook=unique_object,
+                            parse_int=parse_integer, parse_float=reject_number, parse_constant=reject_number)
     except (UnicodeError, json.JSONDecodeError):
         raise InvalidReport("Invalid Census report") from None
+    return report, len(payload)
 
 
 class ReportContract:
@@ -122,7 +123,11 @@ class ReportContract:
         }
 
     def validate(self, payload, encoding, period, dedup_id):
-        report = fields(read_report(payload, encoding, self.limits["report_bytes"]), self.TOP_LEVEL)
+        report, _ = read_report(payload, encoding, self.limits["report_bytes"])
+        return self.validate_report(report, period, dedup_id)
+
+    def validate_report(self, report, period, dedup_id):
+        fields(report, self.TOP_LEVEL)
         require(report["php_version"] == self.rules["php_version"])
         require(report["period"] == period and report["dedup_id"] == dedup_id)
         self.environment(report["environment"])
@@ -526,3 +531,32 @@ class ReportContract:
         key = json.dumps({k: v for k, v in row.items() if k != "count"}, sort_keys=True)
         require(key not in seen)
         seen.add(key)
+
+
+class ReportAdmission:
+    """Match the entire report against one server-supplied build contract."""
+
+    def __init__(self, build_rules):
+        if type(build_rules) is dict:
+            build_rules = (build_rules,)
+        profiles = [ReportContract(rules) for rules in build_rules]
+        if not profiles:
+            raise ValueError("At least one trusted Census build is required")
+        self.limits = {"report_bytes": max(profile.limits["report_bytes"] for profile in profiles)}
+        self.by_version = {}
+        for profile in profiles:
+            self.by_version.setdefault(profile.rules["php_version"], []).append(profile)
+
+    def validate(self, payload, encoding, period, dedup_id):
+        report, decoded_size = read_report(payload, encoding, self.limits["report_bytes"])
+        fields(report, ReportContract.TOP_LEVEL)
+        version = choice(report["php_version"], self.by_version)
+        require(report["period"] == period and report["dedup_id"] == dedup_id)
+        for profile in self.by_version[version]:
+            if max(decoded_size, len(payload)) > profile.limits["report_bytes"]:
+                continue
+            try:
+                return profile.validate_report(report, period, dedup_id)
+            except InvalidReport:
+                continue
+        raise InvalidReport("Invalid Census report")

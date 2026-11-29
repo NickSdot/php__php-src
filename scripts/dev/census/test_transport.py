@@ -137,15 +137,24 @@ class TransportTest(unittest.TestCase):
 
     def test_standalone_receiver_command_accepts_and_stops_cleanly(self):
         script = Path(__file__).with_name("server.py")
-        with subprocess.Popen([sys.executable, "-B", script, "--php", PHP, "--state-directory", self.state],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env) as process:
+        command = [sys.executable, "-B", script, "--php", PHP, "--php", SECOND_PHP,
+                   "--state-directory", self.state]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env) as process:
             try:
                 deadline = time.monotonic() + 5
                 while not self.status()["upload_available"] and process.poll() is None and time.monotonic() < deadline:
                     time.sleep(0.02)
                 self.assertTrue(self.status()["upload_available"])
                 self.assertEqual(self.php("on").stderr, b"")
-                self.assertEqual(len(self.accepted()), 1)
+                alternate_source = self.directory / "alternate"
+                alternate_source.mkdir()
+                (alternate_source / "sample.php").write_text("<?php $value = (bool) 1;")
+                result = subprocess.run([SECOND_PHP, "--census", "on", alternate_source], check=True,
+                                        capture_output=True, env=self.env, timeout=20)
+                self.assertEqual(result.stderr, b"")
+                syntax = [json.loads(report)["application"]["syntax"] for _, _, _, report in self.accepted()]
+                self.assertCountEqual([(section["(int)"], section["(bool)"]) for section in syntax],
+                                      [("1", "0"), ("0", "1")])
             finally:
                 if process.poll() is None:
                     process.terminate()
@@ -239,7 +248,8 @@ class TransportTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: python3 -B test_transport.py /absolute/path/to/php")
-    PHP = Path(sys.argv.pop()).resolve(strict=True)
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit("Usage: python3 -B test_transport.py /absolute/path/to/php [second-php]")
+    PHP = Path(sys.argv.pop(1)).resolve(strict=True)
+    SECOND_PHP = Path(sys.argv.pop()).resolve(strict=True) if len(sys.argv) == 2 else PHP
     unittest.main(verbosity=2)

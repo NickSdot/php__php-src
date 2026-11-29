@@ -134,12 +134,13 @@ def serve(listener, receiver, stopped):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--php", type=Path, required=True, help="Trusted Census CLI build")
+    parser.add_argument("--php", type=Path, action="append", required=True,
+                        help="Trusted Census CLI build. Repeat for additional builds.")
     parser.add_argument("--state-directory", type=Path, required=True, help="Private Census state directory")
     args = parser.parse_args()
 
-    binary = args.php.resolve(strict=True)
-    rules = json.loads(subprocess.check_output([binary, "--census", "--build-rules"]))
+    rules = [json.loads(subprocess.check_output([path.resolve(strict=True), "--census", "--build-rules"]))
+             for path in args.php]
     receiver = Receiver(args.state_directory, rules)
     stopped = threading.Event()
 

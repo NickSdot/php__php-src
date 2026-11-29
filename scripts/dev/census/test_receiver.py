@@ -152,6 +152,44 @@ class ReceiverTest(unittest.TestCase):
         self.assertNotEqual(first["receipt"], second["receipt"])
         self.assertEqual(len(self.stored()), 2)
 
+    def test_multiple_builds_use_one_complete_contract_and_one_monthly_slot(self):
+        variant = deepcopy(self.rules)
+        variant_environment = variant["report_vocabulary"]["environment"]
+        variant_environment["debug_build"] = not variant_environment["debug_build"]
+        del variant["functions"]["unserialize"]
+        self.receiver = Receiver(self.directory, [self.rules, variant], self.clock)
+        lease = self.preflight()
+
+        def change_build(report):
+            report["environment"]["debug_build"] = variant_environment["debug_build"]
+
+        mixed = self.payload(lease["period"], change_build)
+        with self.assertRaises(InvalidReport):
+            self.submit(lease, mixed)
+        self.assertFalse(self.stored())
+
+        def variant_report(report):
+            change_build(report)
+            del report["application"]["functions"]["unserialize"]
+
+        second = self.payload(lease["period"], variant_report)
+        accepted = self.submit(lease, second)
+        self.assertEqual(accepted["status"], "accepted")
+        self.assertEqual(self.submit(lease), accepted)
+        self.assertEqual([json.loads(row[2]) for row in self.stored()], [json.loads(second)])
+
+    def test_multiple_builds_preserve_each_decoded_size_limit(self):
+        lease = self.preflight()
+        payload = self.payload(lease["period"])
+        smaller, larger = deepcopy(self.rules), deepcopy(self.rules)
+        smaller["report_limits"]["report_bytes"] = len(payload) - 1
+        larger_environment = larger["report_vocabulary"]["environment"]
+        larger_environment["debug_build"] = not larger_environment["debug_build"]
+        self.receiver = Receiver(self.directory, [smaller, larger], self.clock)
+        with self.assertRaises(InvalidReport):
+            self.submit(lease, gzip.compress(payload), "gzip")
+        self.assertFalse(self.stored())
+
     def test_failed_commit_rolls_back_partial_acceptance(self):
         lease = self.preflight()
         with self.receiver.connection(write=True) as database:
