@@ -142,6 +142,32 @@ digest appears in saved reports. The state lookup hash and token stay private.
 unavailable. `local` and `off` revoke that permission. No mode opens a network
 connection in this implementation.
 
+## Pinned Laravel.io comparison
+
+The source pin is `7136556cb30c6e214afe94d04efb755c5f73a637`. The
+`8.7.0-dev` scanner measured both the source-only tree and a disposable
+archive of the same commit containing all 166 locked runtime packages.
+Composer used public distributions with scripts, plugins, autoload
+generation and source fallback disabled. The install used
+`--ignore-platform-req=php+` because several locked packages set PHP upper
+bounds below the scanner version. This was a static source measurement.
+The manifest and lockfile matched the original bytes.
+
+Installing the packages left the application facts and application coverage
+identical. `psr/log` 3.0.2 progressed from `locked_only` to
+`verified_public`. Other dependencies contributed 297 function names and
+43 method names. Census recorded zero parse failures in either group.
+An independent PHP tokenizer counted 453 application PHP files and matched
+all eight cast spelling buckets. The report remains partial and includes
+unresolved calls and skipped files.
+
+One warm run per tree on macOS arm64 gave these measurements.
+
+| Tree | Wall time | Peak RSS | JSON bytes | Gzipped bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Application source | 0.151 s | 30.4 MiB | 40,855 | 2,867 |
+| Application and installed dependencies | 2.511 s | 36.5 MiB | 1,301,489 | 35,800 |
+
 ## Verification
 
 - The latest CLI run passed all 18 selected PHPTs on macOS arm64, including
@@ -149,6 +175,7 @@ connection in this implementation.
   variable access contexts, stream selectors, consent
   changes, release switching, snapshot rotation, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
+  AddressSanitizer passed the same 18 tests with `USE_ZEND_ALLOC=0`.
   An additional 180 invocations across 30 fresh homes left one monthly
   snapshot per target. An earlier 57-test run passed,
   including the Census suite, ordinary CLI arguments, Zend constructor and
@@ -164,19 +191,13 @@ connection in this implementation.
   tests cover malformed followed by valid input, unsupported and
   unreadable files, symlinks, token limits, shadowing, and private canaries
   in source, JSON, and diagnostics.
-- The handoff's offline validator passed. The synthetic and Laravel.io
+- The handoff's offline validator passed. The synthetic and both Laravel.io
   reports passed the example schema with the nullable local fields and the
   allowlists and signatures populated from the generated rules. The schema
   checks rejected private names in the four added symbol families, unknown
   selectors, known selectors on the wrong parameter or API, unknown candidate
   names and contexts, and unbucketed candidate counts. The build
-  exported 2,195 function names and 4,777 public method entries. The
-  Laravel.io source-only check covered 22 public function names and one
-  public method. It observed 29 syntax categories and eight offset tuples
-  on `7136556cb30c6e214afe94d04efb755c5f73a637`, which declares
-  `^8.3 || ^8.4`. Census reported zero parse failures and four manually
-  sampled canonical casts fell into its `2-5` bucket. Dependency and
-  unimplemented fact families still need verification.
+  exported 2,195 function names and 4,777 public method entries.
 - FPM passed a configuration smoke test, and the binary contained no Census
   symbols. The ordinary CLI still accepts `--census` as a script argument
   after the option separator. The initial Darwin CLI comparison measured
@@ -186,8 +207,7 @@ connection in this implementation.
 ## Remaining work
 
 Next are rules for optional extensions absent from the build, wider source
-and configuration coverage, native platform coverage, and the full
-Laravel.io comparison.
+and configuration coverage, and native platform coverage.
 The local proof uses POSIX APIs and has been tested on macOS. A wider
 public artifact catalogue, accepted receipts and submission remain open.
 The collector covers the compiled grammar and its current bounded inference.

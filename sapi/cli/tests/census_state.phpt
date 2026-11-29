@@ -14,6 +14,7 @@ $releases = $fixture . '/releases';
 $first = $releases . '/first';
 $second = $releases . '/second';
 $target = $fixture . '/current';
+$environment = array_replace(getenv(), ['HOME' => $home, 'XDG_STATE_HOME' => '']);
 mkdir($home, 0700, true);
 mkdir($first, 0700, true);
 mkdir($second, 0700, true);
@@ -22,13 +23,13 @@ file_put_contents($second . '/source.php', '<?php $x = (string) 1;');
 symlink($first, $target);
 
 function startCensus(string ...$args): array {
-    global $home, $fixture;
+    global $environment, $fixture;
     $process = proc_open(
         [PHP_BINARY, '--census', ...$args],
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
         $fixture,
-        ['HOME' => $home, 'XDG_STATE_HOME' => ''],
+        $environment,
     );
     return [$process, $pipes];
 }
