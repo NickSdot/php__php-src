@@ -80,4 +80,4 @@ string(1) "1"
 string(1) "1"
 bool(false)
 string(7) "partial"
-string(11) "unavailable"
+string(7) "partial"

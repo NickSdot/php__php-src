@@ -79,6 +79,12 @@ enum {
 	CENSUS_IMPORT_COUNT,
 };
 
+enum {
+	CENSUS_CLASS_NAME_UNRESOLVED,
+	CENSUS_CLASS_NAME_REGISTERED,
+	CENSUS_CLASS_NAME_STATES,
+};
+
 typedef struct {
 	uint8_t form;
 	uint8_t value;
@@ -87,14 +93,38 @@ typedef struct {
 /* Shapes are byte-array hash keys and contain only closed categories. */
 _Static_assert(sizeof(census_call_argument) == 2, "Unexpected padding in Census call argument");
 
+typedef enum {
+	CENSUS_SYMBOL_CLASS,
+	CENSUS_SYMBOL_INTERFACE,
+	CENSUS_SYMBOL_TRAIT,
+	CENSUS_SYMBOL_ENUM,
+	CENSUS_SYMBOL_CONSTANT,
+	CENSUS_SYMBOL_CLASS_CONSTANT,
+	CENSUS_SYMBOL_ATTRIBUTE,
+	CENSUS_SYMBOL_FAMILY_COUNT,
+} census_symbol_family;
+
+typedef enum {
+	CENSUS_SYMBOL_INSTANTIATE,
+	CENSUS_SYMBOL_EXTENDS,
+	CENSUS_SYMBOL_IMPLEMENTS,
+	CENSUS_SYMBOL_USE_TRAIT,
+	CENSUS_SYMBOL_TYPE_REFERENCE,
+	CENSUS_SYMBOL_INSTANCEOF,
+	CENSUS_SYMBOL_READ,
+	CENSUS_SYMBOL_APPLIED,
+	CENSUS_SYMBOL_USE_COUNT,
+} census_symbol_use;
+
 typedef struct {
 	size_t canonical_int_casts;
 	size_t integer_cast_aliases;
 	size_t namespace_constants;
 	size_t namespace_constant_case_variants;
 	size_t unresolved_calls;
-	size_t class_names[CENSUS_OPERAND_COUNT][CENSUS_NAME_FORM_COUNT][CENSUS_IMPORT_COUNT];
+	size_t class_names[CENSUS_OPERAND_COUNT][CENSUS_NAME_FORM_COUNT][CENSUS_IMPORT_COUNT][CENSUS_CLASS_NAME_STATES];
 	HashTable call_shapes;
+	HashTable symbol_uses;
 } census_source_facts;
 
 typedef enum {
@@ -106,6 +136,15 @@ typedef enum {
 /* Add facts from one source only after the parse and AST walk succeed. */
 census_source_status php_cli_census_scan_source(zend_string *source, census_source_facts *facts);
 const zend_internal_function *php_cli_census_signature(const char *name, size_t length);
+const zend_class_entry *php_cli_census_class(const char *name, size_t length);
+const zend_internal_function *php_cli_census_method(const zend_class_entry *ce, const char *name, size_t length);
+bool php_cli_census_class_constant(const zend_class_entry *ce, zend_string *name);
+const zend_constant *php_cli_census_constant(zend_string *name);
+bool php_cli_census_attribute(const zend_class_entry *ce);
+census_symbol_family php_cli_census_class_family(const zend_class_entry *ce);
+zend_string *php_cli_census_member_name(const zend_class_entry *ce, const zend_string *name);
+extern const char *const php_cli_census_symbol_families[CENSUS_SYMBOL_FAMILY_COUNT];
+extern const char *const php_cli_census_symbol_uses[CENSUS_SYMBOL_USE_COUNT];
 void php_cli_census_api_rules(zval *report);
 const char *php_cli_census_bucket(size_t count);
 void php_cli_census_environment(zval *environment, const zend_string *configuration);

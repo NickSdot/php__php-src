@@ -20,6 +20,7 @@
 enum {
 	CENSUS_MAX_AST_DEPTH = 256,
 	CENSUS_MAX_CALL_SHAPES = 1024,
+	CENSUS_MAX_SYMBOL_USES = 4096,
 	CENSUS_MAX_TOKENS = 8192,
 };
 
@@ -35,7 +36,7 @@ static void census_scope_init(census_scope *scope, zend_string *namespace_name)
 	scope->namespace_name = namespace_name;
 	zend_hash_init(&scope->function_imports, 0, NULL, ZVAL_PTR_DTOR, false);
 	zend_hash_init(&scope->class_imports, 0, NULL, ZVAL_PTR_DTOR, false);
-	zend_hash_init(&scope->constant_imports, 0, NULL, NULL, false);
+	zend_hash_init(&scope->constant_imports, 0, NULL, ZVAL_PTR_DTOR, false);
 }
 
 static void census_scope_destroy(census_scope *scope)
@@ -80,13 +81,14 @@ static void census_import(census_scope *scope, zend_ast *entry, unsigned int kin
 		alias_length = target_length - (alias - target);
 	}
 
-	if (kind == ZEND_SYMBOL_CONST) {
-		zend_hash_str_add_empty_element(&scope->constant_imports, alias, alias_length);
-		return;
+	HashTable *imports;
+	switch (kind) {
+		case ZEND_SYMBOL_CONST: imports = &scope->constant_imports; break;
+		case ZEND_SYMBOL_FUNCTION: imports = &scope->function_imports; break;
+		default: imports = &scope->class_imports; break;
 	}
-
-	HashTable *imports = kind == ZEND_SYMBOL_FUNCTION ? &scope->function_imports : &scope->class_imports;
-	zend_string *key = census_import_key(alias, alias_length);
+	zend_string *key = kind == ZEND_SYMBOL_CONST
+		? zend_string_init(alias, alias_length, false) : census_import_key(alias, alias_length);
 	zval qualified;
 	ZVAL_STR(&qualified, prefix ? census_qualified_name(prefix, target, target_length)
 		: zend_string_init(target, target_length, false));
@@ -109,10 +111,124 @@ static void census_imports(census_scope *scope, zend_ast *ast)
 
 static zend_string *census_ast_string(zend_ast *ast)
 {
-	if (ast->kind == ZEND_AST_ZVAL && Z_TYPE_P(zend_ast_get_zval(ast)) == IS_STRING) {
+	if (ast && ast->kind == ZEND_AST_ZVAL && Z_TYPE_P(zend_ast_get_zval(ast)) == IS_STRING) {
 		return zend_ast_get_str(ast);
 	}
 	return NULL;
+}
+
+static zend_string *census_resolve_name(zend_ast *ast, const census_scope *scope, uint32_t kind,
+		bool *has_global_fallback)
+{
+	if (has_global_fallback) {
+		*has_global_fallback = false;
+	}
+	zend_string *name = census_ast_string(ast);
+	if (!name) {
+		return NULL;
+	}
+	const char *bytes = ZSTR_VAL(name);
+	size_t length = ZSTR_LEN(name);
+	if (length && bytes[0] == '\\') {
+		return zend_string_init(bytes + 1, length - 1, false);
+	}
+	const uint32_t type = ast->attr & ~ZEND_TYPE_NULLABLE;
+	if (type == ZEND_NAME_FQ) {
+		return zend_string_copy(name);
+	}
+	if (type == ZEND_NAME_RELATIVE) {
+		return scope->namespace_name ? census_qualified_name(scope->namespace_name, bytes, length)
+			: zend_string_copy(name);
+	}
+
+	const char *separator = memchr(bytes, '\\', length);
+	const HashTable *imports = &scope->class_imports;
+	if (!separator && kind != ZEND_SYMBOL_CLASS) {
+		imports = kind == ZEND_SYMBOL_FUNCTION ? &scope->function_imports : &scope->constant_imports;
+	}
+	const bool case_sensitive = imports == &scope->constant_imports;
+	zend_string *key = case_sensitive ? zend_string_copy(name)
+		: census_import_key(bytes, separator ? (size_t) (separator - bytes) : length);
+	const zval *alias = zend_hash_find(imports, key);
+	zend_string_release(key);
+	if (alias) {
+		return separator
+			? census_qualified_name(Z_STR_P(alias), separator + 1, length - (separator + 1 - bytes))
+			: zend_string_copy(Z_STR_P(alias));
+	}
+	if (has_global_fallback) {
+		*has_global_fallback = !separator && scope->namespace_name != NULL;
+	}
+	return scope->namespace_name ? census_qualified_name(scope->namespace_name, bytes, length)
+		: zend_string_copy(name);
+}
+
+static const zend_class_entry *census_resolve_class(zend_ast *ast, const census_scope *scope)
+{
+	zend_string *name = census_resolve_name(ast, scope, ZEND_SYMBOL_CLASS, NULL);
+	if (!name) {
+		return NULL;
+	}
+	const zend_class_entry *ce = php_cli_census_class(ZSTR_VAL(name), ZSTR_LEN(name));
+	zend_string_release(name);
+	return ce;
+}
+
+static void census_add_symbol_use(census_source_facts *facts, zend_string *key, size_t count)
+{
+	zval *existing = zend_hash_find(&facts->symbol_uses, key);
+	if (existing) {
+		Z_LVAL_P(existing) += count;
+		return;
+	}
+	if (zend_hash_num_elements(&facts->symbol_uses) >= CENSUS_MAX_SYMBOL_USES) {
+		return;
+	}
+	zval total;
+	ZVAL_LONG(&total, count);
+	zend_hash_add_new(&facts->symbol_uses, key, &total);
+}
+
+static void census_record_symbol(census_source_facts *facts, census_symbol_family family,
+		const zend_string *name, census_symbol_use use)
+{
+	zend_string *key = zend_string_alloc(ZSTR_LEN(name) + 2, false);
+	ZSTR_VAL(key)[0] = family;
+	memcpy(ZSTR_VAL(key) + 1, ZSTR_VAL(name), ZSTR_LEN(name));
+	ZSTR_VAL(key)[ZSTR_LEN(name) + 1] = use;
+	ZSTR_VAL(key)[ZSTR_LEN(key)] = '\0';
+	census_add_symbol_use(facts, key, 1);
+	zend_string_release(key);
+}
+
+static void census_record_class(census_source_facts *facts, const zend_class_entry *ce, census_symbol_use use)
+{
+	if (ce) {
+		census_record_symbol(facts, php_cli_census_class_family(ce), ce->name, use);
+	}
+}
+
+static void census_record_type(zend_ast *ast, const census_scope *scope, census_source_facts *facts)
+{
+	if (ast && (ast->kind == ZEND_AST_TYPE_UNION || ast->kind == ZEND_AST_TYPE_INTERSECTION)) {
+		zend_ast_list *types = zend_ast_get_list(ast);
+		for (uint32_t i = 0; i < types->children; i++) {
+			census_record_type(types->child[i], scope, facts);
+		}
+		return;
+	}
+	census_record_class(facts, census_resolve_class(ast, scope), CENSUS_SYMBOL_TYPE_REFERENCE);
+}
+
+static void census_record_class_list(zend_ast *ast, const census_scope *scope,
+		census_source_facts *facts, census_symbol_use use)
+{
+	if (ast) {
+		zend_ast_list *names = zend_ast_get_list(ast);
+		for (uint32_t i = 0; i < names->children; i++) {
+			census_record_class(facts, census_resolve_class(names->child[i], scope), use);
+		}
+	}
 }
 
 static unsigned int census_integer_value(zend_long value)
@@ -265,71 +381,34 @@ static bool census_call_arguments(census_call_argument *arguments, uint32_t *arg
 	return true;
 }
 
-static const zend_internal_function *census_resolve_function(zend_ast *callee, census_scope *scope,
+static const zend_internal_function *census_resolve_function(zend_ast *callee, const census_scope *scope,
 		census_source_facts *facts)
 {
-	zend_string *name = census_ast_string(callee);
+	bool has_global_fallback;
+	zend_string *name = census_resolve_name(callee, scope, ZEND_SYMBOL_FUNCTION, &has_global_fallback);
 	if (!name) {
 		facts->unresolved_calls++;
 		return NULL;
 	}
-	const char *bytes = ZSTR_VAL(name);
-	size_t length = ZSTR_LEN(name);
-	if (length && bytes[0] == '\\') {
-		return php_cli_census_signature(bytes + 1, length - 1);
-	}
-	if (callee->attr == ZEND_NAME_FQ) {
-		return php_cli_census_signature(bytes, length);
-	}
-
-	zend_string *prefix = scope->namespace_name;
-	const char *separator = memchr(bytes, '\\', length);
-	if (callee->attr != ZEND_NAME_RELATIVE) {
-		if (!separator) {
-			zend_string *key = census_import_key(bytes, length);
-			const zval *alias = zend_hash_find(&scope->function_imports, key);
-			zend_string_release(key);
-			if (alias) {
-				return php_cli_census_signature(Z_STRVAL_P(alias), Z_STRLEN_P(alias));
-			}
-		} else {
-			zend_string *key = census_import_key(bytes, separator - bytes);
-			const zval *alias = zend_hash_find(&scope->class_imports, key);
-			zend_string_release(key);
-			if (alias) {
-				prefix = Z_STR_P(alias);
-				length -= separator + 1 - bytes;
-				bytes = separator + 1;
-			}
+	const zend_internal_function *signature = php_cli_census_signature(ZSTR_VAL(name), ZSTR_LEN(name));
+	zend_string_release(name);
+	if (!signature && has_global_fallback) {
+		zend_string *original = zend_ast_get_str(callee);
+		if (php_cli_census_signature(ZSTR_VAL(original), ZSTR_LEN(original))) {
+			/* An unqualified call in a namespace may prefer a project declaration. */
+			facts->unresolved_calls++;
 		}
-	}
-	if (!prefix) {
-		return php_cli_census_signature(bytes, length);
-	}
-
-	zend_string *qualified = census_qualified_name(prefix, bytes, length);
-	const zend_internal_function *signature = php_cli_census_signature(ZSTR_VAL(qualified), ZSTR_LEN(qualified));
-	zend_string_release(qualified);
-
-	if (!signature && !separator && callee->attr != ZEND_NAME_RELATIVE
-			&& php_cli_census_signature(bytes, length)) {
-		/* An unqualified call in a namespace may prefer a project declaration. */
-		facts->unresolved_calls++;
 	}
 	return signature;
 }
 
-static void census_scan_call(zend_ast *ast, zend_ast_kind parent, census_scope *scope, census_source_facts *facts)
+static void census_record_call(const zend_class_entry *receiver, const zend_internal_function *signature,
+		zend_ast *args, zend_ast_kind parent, const census_scope *scope, census_source_facts *facts)
 {
-	const zend_internal_function *signature = census_resolve_function(ast->child[0], scope, facts);
-	if (!signature) {
-		return;
-	}
-
 	uint8_t result_use;
 	uint32_t count = 0;
 	census_call_argument arguments[CENSUS_MAX_CALL_ARGUMENTS] = {0};
-	if (ast->child[1]->kind == ZEND_AST_CALLABLE_CONVERT) {
+	if (args->kind == ZEND_AST_CALLABLE_CONVERT) {
 		result_use = CENSUS_RESULT_FIRST_CLASS_CALLABLE;
 	} else {
 		switch (parent) {
@@ -338,14 +417,15 @@ static void census_scan_call(zend_ast *ast, zend_ast_kind parent, census_scope *
 			case ZEND_AST_RETURN: result_use = CENSUS_RESULT_RETURNED; break;
 			default: result_use = CENSUS_RESULT_UNKNOWN; break;
 		}
-		if (!census_call_arguments(arguments, &count, zend_ast_get_list(ast->child[1]), signature, scope)) {
+		if (!census_call_arguments(arguments, &count, zend_ast_get_list(args), signature, scope)) {
 			facts->unresolved_calls++;
 			return;
 		}
 	}
 
 	/* A key consists of the registered name, NUL, result use, and argument categories. */
-	const zend_string *name = signature->function_name;
+	zend_string *name = receiver ? php_cli_census_member_name(receiver, signature->function_name)
+		: zend_string_copy(signature->function_name);
 	const size_t offset = ZSTR_LEN(name) + 1;
 	zend_string *key = zend_string_alloc(offset + 1 + count * sizeof(arguments[0]), false);
 	memcpy(ZSTR_VAL(key), ZSTR_VAL(name), offset);
@@ -356,6 +436,74 @@ static void census_scan_call(zend_ast *ast, zend_ast_kind parent, census_scope *
 		facts->unresolved_calls++;
 	}
 	zend_string_release(key);
+	zend_string_release(name);
+}
+
+static bool census_concrete_class(const zend_class_entry *ce)
+{
+	return ce && !(ce->ce_flags & (ZEND_ACC_INTERFACE | ZEND_ACC_TRAIT | ZEND_ACC_ENUM
+		| ZEND_ACC_EXPLICIT_ABSTRACT_CLASS | ZEND_ACC_IMPLICIT_ABSTRACT_CLASS))
+		&& (!ce->constructor || (ce->constructor->common.fn_flags & ZEND_ACC_PUBLIC));
+}
+
+static void census_scan_new(zend_ast *ast, zend_ast_kind parent, const census_scope *scope, census_source_facts *facts)
+{
+	const zend_class_entry *ce = census_resolve_class(ast->child[0], scope);
+	if (!census_concrete_class(ce)) {
+		return;
+	}
+	census_record_class(facts, ce, CENSUS_SYMBOL_INSTANTIATE);
+	const zend_internal_function *ctor = php_cli_census_method(ce, ZEND_STRL("__construct"));
+	if (ctor) {
+		census_record_call(ce, ctor, ast->child[1], parent, scope, facts);
+	}
+}
+
+static void census_scan_method(zend_ast *ast, zend_ast_kind parent, const census_scope *scope,
+		census_source_facts *facts)
+{
+	const bool is_static = ast->kind == ZEND_AST_STATIC_CALL;
+	zend_ast *target = ast->child[0];
+	zend_string *method = census_ast_string(ast->child[1]);
+	const zend_class_entry *ce = NULL;
+	if (is_static) {
+		ce = census_resolve_class(target, scope);
+	} else if (target->kind == ZEND_AST_NEW) {
+		ce = census_resolve_class(target->child[0], scope);
+	}
+	if (!method || !ce || (!is_static && !census_concrete_class(ce))) {
+		facts->unresolved_calls++;
+		return;
+	}
+	const zend_internal_function *signature = php_cli_census_method(ce, ZSTR_VAL(method), ZSTR_LEN(method));
+	if (!signature || (is_static && !(signature->fn_flags & ZEND_ACC_STATIC))) {
+		facts->unresolved_calls++;
+		return;
+	}
+	census_record_call(ce, signature, ast->child[2], parent, scope, facts);
+}
+
+static void census_scan_class_constant(zend_ast *ast, const census_scope *scope, census_source_facts *facts)
+{
+	const zend_class_entry *ce = census_resolve_class(ast->child[0], scope);
+	zend_string *constant = census_ast_string(ast->child[1]);
+	if (ce && constant && php_cli_census_class_constant(ce, constant)) {
+		zend_string *name = php_cli_census_member_name(ce, constant);
+		census_record_symbol(facts, CENSUS_SYMBOL_CLASS_CONSTANT, name, CENSUS_SYMBOL_READ);
+		zend_string_release(name);
+	}
+}
+
+static void census_scan_constant(zend_ast *ast, const census_scope *scope, census_source_facts *facts)
+{
+	zend_string *name = census_resolve_name(ast->child[0], scope, ZEND_SYMBOL_CONST, NULL);
+	if (name) {
+		const zend_constant *constant = php_cli_census_constant(name);
+		if (constant) {
+			census_record_symbol(facts, CENSUS_SYMBOL_CONSTANT, constant->name, CENSUS_SYMBOL_READ);
+		}
+		zend_string_release(name);
+	}
 }
 
 static void census_scan_class_name(zend_ast *ast, const census_scope *scope, census_source_facts *facts)
@@ -388,7 +536,9 @@ static void census_scan_class_name(zend_ast *ast, const census_scope *scope, cen
 			zend_string_release(key);
 		}
 	}
-	facts->class_names[operand][form][import]++;
+	const unsigned int state = operand == CENSUS_OPERAND_NAME && census_resolve_class(child, scope)
+		? CENSUS_CLASS_NAME_REGISTERED : CENSUS_CLASS_NAME_UNRESOLVED;
+	facts->class_names[operand][form][import][state]++;
 }
 
 typedef struct {
@@ -477,9 +627,60 @@ static bool census_scan_ast(zend_ast *ast, zend_ast_kind parent, size_t depth,
 		case ZEND_AST_GROUP_USE:
 			census_imports(scope, ast);
 			return true;
-		case ZEND_AST_CALL:
-			census_scan_call(ast, parent, scope, facts);
+		case ZEND_AST_CALL: {
+			const zend_internal_function *signature = census_resolve_function(ast->child[0], scope, facts);
+			if (signature) {
+				census_record_call(NULL, signature, ast->child[1], parent, scope, facts);
+			}
 			break;
+		}
+		case ZEND_AST_STATIC_CALL:
+		case ZEND_AST_METHOD_CALL:
+		case ZEND_AST_NULLSAFE_METHOD_CALL:
+			census_scan_method(ast, parent, scope, facts);
+			break;
+		case ZEND_AST_NEW:
+			census_scan_new(ast, parent, scope, facts);
+			break;
+		case ZEND_AST_CONST:
+			census_scan_constant(ast, scope, facts);
+			break;
+		case ZEND_AST_CLASS_CONST:
+			census_scan_class_constant(ast, scope, facts);
+			break;
+		case ZEND_AST_CLASS: {
+			zend_ast_decl *decl = (zend_ast_decl *) ast;
+			census_record_class(facts, census_resolve_class(decl->child[0], scope), CENSUS_SYMBOL_EXTENDS);
+			census_record_class_list(decl->child[1], scope, facts,
+				decl->flags & ZEND_ACC_INTERFACE ? CENSUS_SYMBOL_EXTENDS : CENSUS_SYMBOL_IMPLEMENTS);
+			break;
+		}
+		case ZEND_AST_USE_TRAIT:
+			census_record_class_list(ast->child[0], scope, facts, CENSUS_SYMBOL_USE_TRAIT);
+			break;
+		case ZEND_AST_PARAM:
+		case ZEND_AST_PROP_GROUP:
+			census_record_type(ast->child[0], scope, facts);
+			break;
+		case ZEND_AST_CLASS_CONST_GROUP:
+			census_record_type(ast->child[2], scope, facts);
+			break;
+		case ZEND_AST_FUNC_DECL:
+		case ZEND_AST_METHOD:
+		case ZEND_AST_CLOSURE:
+		case ZEND_AST_ARROW_FUNC:
+			census_record_type(((zend_ast_decl *) ast)->child[3], scope, facts);
+			break;
+		case ZEND_AST_INSTANCEOF:
+			census_record_class(facts, census_resolve_class(ast->child[1], scope), CENSUS_SYMBOL_INSTANCEOF);
+			break;
+		case ZEND_AST_ATTRIBUTE: {
+			const zend_class_entry *ce = census_resolve_class(ast->child[0], scope);
+			if (ce && php_cli_census_attribute(ce)) {
+				census_record_symbol(facts, CENSUS_SYMBOL_ATTRIBUTE, ce->name, CENSUS_SYMBOL_APPLIED);
+			}
+			break;
+		}
 		case ZEND_AST_CLASS_NAME:
 			census_scan_class_name(ast, scope, facts);
 			break;
@@ -528,11 +729,16 @@ static void census_merge_facts(census_source_facts *facts, const census_source_f
 			facts->unresolved_calls += Z_LVAL_P(count);
 		}
 	} ZEND_HASH_FOREACH_END();
+	ZEND_HASH_FOREACH_STR_KEY_VAL(&file->symbol_uses, key, count) {
+		census_add_symbol_use(facts, key, Z_LVAL_P(count));
+	} ZEND_HASH_FOREACH_END();
 
 	for (unsigned int operand = 0; operand < CENSUS_OPERAND_COUNT; operand++) {
 		for (unsigned int form = 0; form < CENSUS_NAME_FORM_COUNT; form++) {
 			for (unsigned int import = 0; import < CENSUS_IMPORT_COUNT; import++) {
-				facts->class_names[operand][form][import] += file->class_names[operand][form][import];
+				for (unsigned int state = 0; state < CENSUS_CLASS_NAME_STATES; state++) {
+					facts->class_names[operand][form][import][state] += file->class_names[operand][form][import][state];
+				}
 			}
 		}
 	}
@@ -567,12 +773,14 @@ census_source_status php_cli_census_scan_source(zend_string *source, census_sour
 		census_scope scope;
 		census_scope_init(&scope, NULL);
 		zend_hash_init(&file_facts.call_shapes, 0, NULL, NULL, false);
+		zend_hash_init(&file_facts.symbol_uses, 0, NULL, NULL, false);
 		if (census_scan_ast(CG(ast), ZEND_AST_STMT_LIST, 0, &scope, &file_facts)) {
 			status = CENSUS_SOURCE_PARSED;
 			census_merge_facts(facts, &file_facts);
 		} else {
 			status = CENSUS_SOURCE_LIMIT_REACHED;
 		}
+		zend_hash_destroy(&file_facts.symbol_uses);
 		zend_hash_destroy(&file_facts.call_shapes);
 		census_scope_destroy(&scope);
 	}
