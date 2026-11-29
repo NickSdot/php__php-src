@@ -27,6 +27,7 @@ absent from the build.
 | [Architecture](sapi/cli/tests/census_architecture.phpt) | Bucketed parsed files, lines and namespaces, same-class magic-method presence, direct known inheritance and interface methods, property defaults and hooks, scoped return and fallthrough categories |
 | [Keywords](sapi/cli/tests/census_keyword_candidates.phpt), [class name resolution](sapi/cli/tests/census_class_name_resolution.phpt) | Candidate contexts and case variants, direct aliases, file-local class and namespace evidence |
 | [Configuration](sapi/cli/tests/census_configuration.phpt), [isolated startup](sapi/cli/tests/census_preload.phpt) | Allowlisted raw INI categories and unavailable observations, isolated startup with workload sentinels |
+| [Build environment](sapi/cli/tests/census_build_environment.phpt) | Public registered modules, built-in PDO drivers, ODBC manager and LDAP provider evidence |
 
 Run the public probes with a built CLI.
 
@@ -98,8 +99,8 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-27 | HTTP response variable | Partial | Named `$http_response_header` accesses and variable-variable syntax. Their relationship to a wrapper call and dynamic value provenance are unavailable. |
 | PHP-8.5-28 | FILTER_DEFAULT | Partial | Direct reads of `FILTER_DEFAULT` and `FILTER_UNSAFE_RAW`. Selector and flags in the same filter call are unavailable. |
 | PHP-8.5-29 | Filter omission | Partial | Omitted filter or array-options slots retain the registered `FILTER_DEFAULT` expression for all four APIs. Unresolved unpacking remains unknown. |
-| PHP-8.5-30 | ODBC driver build | Unavailable | ODBC provider and link mode are emitted as unavailable. |
-| PHP-8.5-31 | ODBC version assumptions | Unavailable | Compile-time ODBC API version and runtime library version are separately unavailable. |
+| PHP-8.5-30 | ODBC driver build | Partial | The macOS build reports unixODBC in manager mode. A build without ODBC leaves both fields unknown. Direct-provider builds remain untested. |
+| PHP-8.5-31 | ODBC version assumptions | Partial | The compiled headers supply the ODBC API category (3.8 on the tested build) alongside the provider. Runtime library version stays unknown. |
 | PHP-8.5-32 | PDO uri DSNs | Partial | Direct PDO construction and connection slots. DSN scheme classification and its relation to literalness are unavailable. |
 | PHP-8.5-33 | PDO warning mode | Partial | Direct `PDO::ERRMODE_WARNING` and `PDO::ATTR_ERRMODE` reads and PDO call slots. The error-mode selector is uncoupled from each call. |
 | PHP-8.5-34 | PDO driver members | Unavailable | The requested legacy member inventory and driver/subclass relation lack tested coverage. |
@@ -112,7 +113,7 @@ python3 -B scripts/dev/census/test_rfc_coverage.py "$(phpbuild path php)"
 | PHP-8.5-41 | OpenSSL derive length | Verified | Omitted and explicitly named zero length, with other integer ranges available from the argument classifier. Runtime expressions remain unknown. |
 | PHP-8.5-42 | intl error level | Partial | The raw INI snapshot retains the approved `intl.error_level` categories and preserves unknown values. Source mutations of that directive remain unresolved. |
 | PHP-8.5-43 | MySQLi execute alias | Verified | Direct and first-class callable uses retain the distinct `mysqli_execute` and `mysqli_stmt_execute` names. |
-| PHP-8.5-44 | Oracle LDAP | Unavailable | The build registers generic LDAP APIs. Oracle vendor, Oracle-only extensions and the historical constant inventory are unavailable. |
+| PHP-8.5-44 | Oracle LDAP | Partial | The tested LDAP headers identify OpenLDAP, and the minimal build leaves the provider unknown. Oracle build verification and the historical Oracle-only symbol inventory are unavailable. |
 | PHP-8.5-45 | finfo context | Verified | Omitted and named explicit null for `finfo_buffer`. Dynamic context values remain unknown. |
 | PHP-8.5-46 | RFC7231 constants | Partial | Direct reads of both global and interface constants, and a `date` call shape. Format use is uncoupled from the constant read. |
 

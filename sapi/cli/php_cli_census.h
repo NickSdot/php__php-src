@@ -502,6 +502,7 @@ unsigned int php_cli_census_bucket_index(size_t count);
 extern const char *const php_cli_census_bucket_labels[CENSUS_BUCKET_COUNT];
 const char *php_cli_census_bucket(size_t count);
 void php_cli_census_environment(zval *environment, const zend_string *configuration);
+void php_cli_census_extension_environment(zval *extensions);
 
 typedef struct {
 	HashTable roots;

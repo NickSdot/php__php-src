@@ -16,6 +16,14 @@
 #include "zend_ini.h"
 #include "zend_operators.h"
 
+#ifdef HAVE_UODBC
+# include "ext/odbc/php_odbc.h"
+# include "ext/odbc/php_odbc_includes.h"
+#endif
+#ifdef HAVE_LDAP
+# include <ldap.h>
+#endif
+
 typedef enum {
 	CENSUS_INI_BOOLEAN,
 	CENSUS_INI_DISPLAY_ERRORS,
@@ -543,6 +551,60 @@ static const char *census_machine_architecture(void)
 #endif
 }
 
+static void census_build_category(zval *build, const char *name, const char *value)
+{
+	if (value) {
+		add_assoc_string(build, name, value);
+	} else {
+		add_assoc_null(build, name);
+	}
+}
+
+static void census_build_environment(zval *build)
+{
+	const char *odbc_provider = NULL, *odbc_api = NULL, *odbc_mode = NULL, *ldap_provider = NULL;
+#if defined(HAVE_UNIXODBC)
+	odbc_provider = "unixODBC";
+	odbc_mode = "manager";
+#elif defined(HAVE_IODBC)
+	odbc_provider = "iODBC";
+	odbc_mode = "manager";
+#elif defined(HAVE_IBMDB2)
+	odbc_provider = "other";
+	odbc_mode = "direct";
+#elif defined(HAVE_UODBC)
+	odbc_provider = "other";
+#endif
+
+#ifdef ODBCVER
+	switch (ODBCVER) {
+		case 0x0200: odbc_api = "2.0"; break;
+		case 0x0300: odbc_api = "3.0"; break;
+		case 0x0350:
+		case 0x0351: odbc_api = "3.5"; break;
+		case 0x0380: odbc_api = "3.8"; break;
+		case 0x0400: odbc_api = "4.0"; break;
+		default: odbc_api = "other"; break;
+	}
+#endif
+
+#if defined(HAVE_ORALDAP)
+	ldap_provider = "Oracle";
+#elif defined(LDAP_VENDOR_NAME)
+	ldap_provider = strcmp(LDAP_VENDOR_NAME, "OpenLDAP") == 0 ? "OpenLDAP" : "other";
+#elif defined(HAVE_LDAP)
+	ldap_provider = "other";
+#endif
+
+	array_init(build);
+	census_build_category(build, "odbc_provider", odbc_provider);
+	census_build_category(build, "odbc_api_version", odbc_api);
+	add_assoc_null(build, "odbc_library_version");
+	census_build_category(build, "odbc_link_mode", odbc_mode);
+	census_build_category(build, "ldap_provider", ldap_provider);
+	add_assoc_null(build, "linked_libraries");
+}
+
 void php_cli_census_environment(zval *environment, const zend_string *configuration)
 {
 	static const char *const operating_systems[] = {"Linux", "Darwin", "Windows", "BSD"};
@@ -565,21 +627,9 @@ void php_cli_census_environment(zval *environment, const zend_string *configurat
 	add_assoc_bool(environment, "thread_safety", false);
 #endif
 	add_assoc_bool(environment, "debug_build", PHP_DEBUG);
-	array_init(&extensions);
-	add_assoc_null(&extensions, "compiled_in");
-	add_assoc_null(&extensions, "loaded");
-	add_assoc_null(&extensions, "configured");
-	add_assoc_null(&extensions, "required");
-	add_assoc_null(&extensions, "referenced");
-	add_assoc_null(&extensions, "pdo_drivers");
+	php_cli_census_extension_environment(&extensions);
 	add_assoc_zval(environment, "extensions", &extensions);
-	array_init(&build);
-	add_assoc_null(&build, "odbc_provider");
-	add_assoc_null(&build, "odbc_api_version");
-	add_assoc_null(&build, "odbc_library_version");
-	add_assoc_null(&build, "odbc_link_mode");
-	add_assoc_null(&build, "ldap_provider");
-	add_assoc_null(&build, "linked_libraries");
+	census_build_environment(&build);
 	add_assoc_zval(environment, "build", &build);
 	census_report_ini(environment, configuration);
 }

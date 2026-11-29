@@ -230,6 +230,8 @@ class ReceiverTest(unittest.TestCase):
             lambda report: report["environment"]["ini"]["disable_classes"]["value"]["known"].append("strlen"),
             lambda report: report["environment"]["ini"]["session.sid_length"].update({"value": 257}),
             lambda report: report["environment"]["ini"]["error_reporting"].update({"value": ["E_WARNING", "private_canary"]}),
+            lambda report: report["environment"]["extensions"]["compiled_in"].append("private_canary"),
+            lambda report: report["environment"]["build"].update({"configure_command": "private_canary"}),
             lambda report: report["application"]["keyword_matches"].update({"private": {"class_declaration": "1"}}),
             lambda report: report["application"]["increments"][0].update({"operand_types": ["object"]}),
             lambda report: report["application"]["functions"]["strlen"]["calls"][0].update({"guard": "extension_loaded"}),

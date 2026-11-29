@@ -266,6 +266,62 @@ static int census_compare_function_names(Bucket *left, Bucket *right)
 		ZSTR_VAL(right->key), ZSTR_LEN(right->key));
 }
 
+void php_cli_census_extension_environment(zval *extensions)
+{
+	HashTable modules;
+	zend_hash_init(&modules, 0, NULL, NULL, false);
+	const zend_module_entry *module;
+	ZEND_HASH_FOREACH_PTR(&module_registry, module) {
+		if (module->type == MODULE_PERSISTENT && census_public_module(module)
+				&& strcmp(module->name, "dl_test") != 0) {
+			zend_hash_str_add_empty_element(&modules, module->name, strlen(module->name));
+		}
+	} ZEND_HASH_FOREACH_END();
+	zend_hash_sort(&modules, census_compare_function_names, false);
+
+	zval compiled;
+	array_init_size(&compiled, zend_hash_num_elements(&modules));
+	zend_string *name;
+	ZEND_HASH_FOREACH_STR_KEY(&modules, name) {
+		add_next_index_str(&compiled, zend_string_copy(name));
+	} ZEND_HASH_FOREACH_END();
+	zend_hash_destroy(&modules);
+
+	array_init(extensions);
+	add_assoc_zval(extensions, "compiled_in", &compiled);
+	add_assoc_null(extensions, "loaded");
+	add_assoc_null(extensions, "configured");
+	add_assoc_null(extensions, "required");
+	add_assoc_null(extensions, "referenced");
+
+	if (!zend_hash_str_exists(&module_registry, ZEND_STRL("pdo"))) {
+		add_assoc_null(extensions, "pdo_drivers");
+		return;
+	}
+	static const struct {
+		const char *module;
+		const char *driver;
+	} drivers[] = {
+		{"pdo_mysql", "mysql"}, {"pdo_odbc", "odbc"}, {"pdo_pgsql", "pgsql"},
+		{"pdo_sqlite", "sqlite"}, {"pdo_sqlsrv", "sqlsrv"},
+	};
+	static const char *const other_drivers[] = {"pdo_dblib", "pdo_firebird", "pdo_oci"};
+	zval pdo;
+	array_init(&pdo);
+	for (size_t i = 0; i < sizeof(drivers) / sizeof(drivers[0]); i++) {
+		if (zend_hash_str_exists(&module_registry, drivers[i].module, strlen(drivers[i].module))) {
+			add_next_index_string(&pdo, drivers[i].driver);
+		}
+	}
+	for (size_t i = 0; i < sizeof(other_drivers) / sizeof(other_drivers[0]); i++) {
+		if (zend_hash_str_exists(&module_registry, other_drivers[i], strlen(other_drivers[i]))) {
+			add_next_index_string(&pdo, "other");
+			break;
+		}
+	}
+	add_assoc_zval(extensions, "pdo_drivers", &pdo);
+}
+
 static void census_api_parameters(zval *parameters, const zend_internal_function *signature)
 {
 	if (!signature->arg_info) {
