@@ -421,12 +421,14 @@ passed 40 requests without Census state.
 [HTTPS proof](docs/census/RELEASE_REVIEW.md#optional-https-client)
 
 The ASGI receiver admits the same binary frames through a fixed HTTPS path.
-In the seven-test ingress suite, the native macOS CLI recovered its original
+In the seven-test ingress suite, the native CLI recovered its original
 receipt after receiver restart and after operator payload erasure. The
 loopback Uvicorn 0.55.0 launcher emitted no request logs, and the SQLite
 database omitted the source canaries, raw token and client address. The
 suite also exercised bounded frames, concurrent admission, cancellation and
-request deadlines. [Receiver and retention commands](docs/census/RELEASE_REVIEW.md#https-receiver)
+request deadlines. On both macOS and Linux arm64, `0846716fc81` passed all
+seven ingress, 18 receiver, eight Unix socket and nine native HTTPS tests.
+[Receiver and retention commands](docs/census/RELEASE_REVIEW.md#https-receiver)
 
 ## Proposal audit
 

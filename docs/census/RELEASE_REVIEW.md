@@ -157,7 +157,8 @@ The reference Uvicorn launcher listens on IPv4 loopback, terminates TLS,
 ignores forwarded headers and disables access logging. It needs Python 3.11
 or later and Uvicorn. A disposable state directory and the test certificates
 can be used with the native loopback CLI. The integration test starts and
-stops the launcher automatically. [ASGI HTTP specification](https://asgi.readthedocs.io/en/latest/specs/www.html)
+stops the launcher automatically. It passed on macOS and Linux arm64 with
+Uvicorn 0.55.0. [ASGI HTTP specification](https://asgi.readthedocs.io/en/latest/specs/www.html)
 [Uvicorn settings](https://uvicorn.dev/settings/)
 
 ```sh
@@ -208,10 +209,11 @@ python3 -B scripts/dev/census/retention.py --state-directory "$receiver_state" \
   prune-closed-months --before-month "$slot_cutoff"
 ```
 
-Erasure overwrites deleted content in active SQLite pages using
-`secure_delete`. Backups, copies, filesystem snapshots, and derived
-outputs have their own lifetimes. A restored database needs the latest
-retention cutoff and erasure decisions reapplied before it serves requests.
+Erasure enables SQLite's `secure_delete` for the write. The reference test
+verified payload removal from the live database in its default journal
+mode. Journals, backups, copies, filesystem snapshots, and derived outputs
+have their own lifetimes. A restored database needs the latest retention
+cutoff and erasure decisions reapplied before it serves requests.
 
 A public service would need a published raw-report retention and deletion
 policy, including database backups. Keeping content and receipt data for
