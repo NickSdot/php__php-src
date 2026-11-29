@@ -406,11 +406,16 @@ standalone CLI. The same bounded request, lease, consent recheck, receipt
 and retry logic serves the Unix and HTTPS paths. Switching destinations
 requires a fresh `on` for the new destination and its own receipt. The
 loopback integration suite uses a disposable CA and synthetic projects.
-All nine HTTPS tests passed on macOS arm64. They covered endpoint changes,
-receipt recovery, certificate and hostname rejection, TLS key logging,
-redirects, handshake deadlines and bounded frames. With HTTPS submission
-configured, the minimal FPM and shared embed builds showed no libcurl
-linkage. The FPM probe passed 40 requests in that configuration.
+All nine HTTPS tests passed on macOS arm64 and Ubuntu 24.04.5 arm64. They
+covered endpoint changes, receipt recovery, certificate and hostname
+rejection, TLS key logging, redirects, handshake deadlines and bounded
+frames. The Ubuntu run tested `16dfe254167` with GCC 13.3.0 and libcurl
+8.5.0. Its default CLI passed 28 PHPTs, with one optional-extension skip,
+all 14 receiver tests and all eight Unix socket tests. The regular and
+AddressSanitizer macOS runs each passed 29 PHPTs and eight Unix socket tests.
+With HTTPS submission configured, FPM on both platforms and shared embed
+on macOS showed no libcurl linkage in the minimal builds. Each FPM probe
+passed 40 requests without Census state.
 [HTTPS proof](docs/census/RELEASE_REVIEW.md#optional-https-client)
 
 ## Proposal audit

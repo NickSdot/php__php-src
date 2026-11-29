@@ -66,7 +66,7 @@ python3 -B scripts/dev/census/measure_export.py "$php_cli" \
 | Platform | Current evidence |
 | --- | --- |
 | macOS arm64 | Regular, AddressSanitizer and minimal CLI builds, a minimal Bzip2 variant, local Unix socket workflow and ordinary FastCGI requests |
-| Linux arm64 | Ubuntu 24.04.5 with Linux 6.8 exercised two CLI build profiles, the `/proc/self/fd` socket path and `SO_PEERCRED`, ordinary FastCGI requests, and the export read probe. |
+| Linux arm64 | Ubuntu 24.04.5 with Linux 6.8 exercised minimal and optional-extension builds, `/proc/self/fd`, `SO_PEERCRED`, ordinary FastCGI requests, and the export read probe. |
 | Other POSIX | The local CLI uses POSIX APIs. Compilation and test execution remain unverified. The local transport is limited to macOS and Linux. |
 | Windows | The CLI excludes Census startup and the help entry. Census support would need native traversal, state, and permission handling followed by platform tests. |
 
@@ -122,6 +122,7 @@ receipt follows the same retry and recovery behavior as the Unix socket.
 [libcurl environment](https://curl.se/libcurl/c/libcurl-env.html)
 
 The loopback integration test uses synthetic projects and a disposable CA.
+The same nine tests passed on macOS arm64 and Linux arm64.
 Prepare the certificates, build from a separate build directory, and run
 the test from the source tree. Use a second CLI build with the default Unix
 transport for the consent and receipt migration cases.
