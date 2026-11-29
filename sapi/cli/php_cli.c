@@ -78,6 +78,10 @@
 #include "php_cli_process_title.h"
 #include "php_cli_process_title_arginfo.h"
 
+#ifndef PHP_WIN32
+# include "php_cli_census.h"
+#endif
+
 #if defined(PHP_WIN32) && defined(HAVE_OPENSSL_EXT)
 # include "openssl/applink.c"
 #endif
@@ -492,6 +496,9 @@ static void php_cli_usage(char *argv0)
 				"\n"
 				"  --ini            Show configuration file names\n"
 				"  --ini=diff       Show INI entries that differ from the built-in default\n"
+#ifndef PHP_WIN32
+				"  --census [path]  Collect local PHP source facts as JSON\n"
+#endif
 				"\n"
 				"  --rf <name>      Show information about function <name>.\n"
 				"  --rc <name>      Show information about class <name>.\n"
@@ -1202,6 +1209,9 @@ PHP_CLI_API int do_php_cli(int argc, char *argv[])
 	struct php_ini_builder ini_builder;
 	int ini_ignore = 0;
 	sapi_module_struct *sapi_module_ptr = &cli_sapi_module;
+#ifndef PHP_WIN32
+	bool census_mode;
+#endif
 
 	/*
 	 * Do not move this initialization. It needs to happen before argv is used
@@ -1262,6 +1272,22 @@ PHP_CLI_API int do_php_cli(int argc, char *argv[])
 #endif
 
 	php_ini_builder_init(&ini_builder);
+
+#ifndef PHP_WIN32
+	census_mode = argc > 1 && strcmp(argv[1], "--census") == 0;
+	if (census_mode) {
+		if (argc > 3) {
+			fputs("Usage: php --census [path]\n", stderr);
+			exit_status = 1;
+			goto out;
+		}
+		/* Do not read configuration or honor startup options in Census mode. */
+		ini_ignore = 1;
+		php_ini_builder_prepend_literal(&ini_builder,
+			"display_errors=0\nlog_errors=0\nshort_open_tag=0\nzend.multibyte=0\nopcache.enable_cli=0\n");
+		goto exit_loop;
+	}
+#endif
 
 	while ((c = php_getopt(argc, argv, OPTIONS, &php_optarg, &php_optind, 1, 2))!=-1) {
 		switch (c) {
@@ -1354,15 +1380,22 @@ exit_loop:
 	}
 
 	zend_first_try {
-#ifndef PHP_CLI_WIN32_NO_CONSOLE
-		if (sapi_module_ptr == &cli_sapi_module) {
+#ifndef PHP_WIN32
+		if (census_mode) {
+			exit_status = php_cli_census_run(argc == 3 ? argv[2] : ".");
+		} else
 #endif
-			exit_status = do_cli(argc, argv);
+		{
 #ifndef PHP_CLI_WIN32_NO_CONSOLE
-		} else {
-			exit_status = do_cli_server(argc, argv);
+			if (sapi_module_ptr == &cli_sapi_module) {
+#endif
+				exit_status = do_cli(argc, argv);
+#ifndef PHP_CLI_WIN32_NO_CONSOLE
+			} else {
+				exit_status = do_cli_server(argc, argv);
+			}
+#endif
 		}
-#endif
 	} zend_end_try();
 out:
 	if (ini_path_override) {
