@@ -18,9 +18,9 @@ CLI scanner uses directory-relative file descriptors to bound traversal and
 Zend scanner events to retain original spellings during native AST parsing.
 Names used to resolve imports are discarded with the file's AST.
 
-The proof covers `(int)` and `(integer)` casts, `namespace` class-constant
-declarations, joint argument shapes for registered internal functions, and
-`::class` operand and import forms. Group imports and qualified namespace
+The proof covers `(int)` and `(integer)` casts, candidate identifiers, joint
+argument shapes for registered internal functions, and `::class` operand and
+import forms. Group imports and qualified namespace
 prefixes resolve against the same function registry. Output distinguishes
 positional, named, omitted, and indexed variadic arguments, along with
 first-class callable references. Omission preserves the distinction between
@@ -40,9 +40,12 @@ class, and calls on a directly constructed receiver. The key and receiver
 use the registered receiver class, including when the public method is
 inherited. Variable receivers contribute unresolved coverage. The scanner
 records built-in class instantiation, inheritance and interface references,
-type references, `instanceof`, public constant reads and built-in
-attribute use. A `::class` name that resolves to a registered class is
-marked known without exporting the operand.
+type references, `instanceof`, public constant reads and built-in attribute
+use. The `::class` collector recognizes registered classes, file-local
+top-level declarations and declared namespace prefixes. Dual class and
+namespace evidence remains ambiguous. The temporary index is limited to
+1,024 class keys and 1,024 namespace keys per file. Each key is at most
+1,024 bytes. Reports retain the resolution category without the operand.
 
 Property facts use registered public members on directly constructed or
 static receivers. Predefined variable facts count exact spellings and access
@@ -73,7 +76,7 @@ retain only categories, and substitutions and defaults remain unknown.
 Path- and host-scoped sections are excluded from this snapshot. Missing,
 unreadable or malformed configuration yields unavailable INI data.
 
-The build exports 66 syntax rules. The collector combines original cast
+The build exports 67 syntax rules. The collector combines original cast
 tokens with AST facts for constructor parentheses, switch terminators,
 destructuring, references, declarations, calls, and control flow.
 `return_in_finally` follows the current declaration scope. Grouped
@@ -81,6 +84,16 @@ attribute facts preserve the declaration kind and group-size bucket.
 Array-offset tuples record source access context and bounded container and
 key types, including confirmed `array_key_exists` calls. Unproven types and
 omitted append indices are unknown. No PHPDoc facts are reported yet.
+
+The generated keyword rules cover `let`, `is`, `in`, `out`, `inout`,
+`namespace`, `readonly` and `_`. The collector records declarations,
+namespace components, explicit and implicit import aliases, and confirmed
+`class_alias` calls with an identifiable literal target. It distinguishes
+exact and case-variant spellings in each context. Constants in classes,
+interfaces, traits and enums have separate contexts. A direct concatenation
+of `__NAMESPACE__` with a backslash-prefixed literal contributes a syntax
+fact and can supply a `class_alias` target. Only the approved candidate and
+context appear in the report.
 
 ## Composer dependency collection
 
@@ -131,8 +144,9 @@ connection in this implementation.
 
 ## Verification
 
-- The latest CLI run passed all 16 selected PHPTs on macOS arm64, including
-  public properties, variable access contexts, stream selectors, consent
+- The latest CLI run passed all 18 selected PHPTs on macOS arm64, including
+  candidate contexts, local class and namespace evidence, public properties,
+  variable access contexts, stream selectors, consent
   changes, release switching, snapshot rotation, custom dependency roots,
   symlinks, hard-link deduplication and a non-execution sentinel.
   An additional 180 invocations across 30 fresh homes left one monthly
@@ -154,7 +168,8 @@ connection in this implementation.
   reports passed the example schema with the nullable local fields and the
   allowlists and signatures populated from the generated rules. The schema
   checks rejected private names in the four added symbol families, unknown
-  selectors, and known selectors on the wrong parameter or API. The build
+  selectors, known selectors on the wrong parameter or API, unknown candidate
+  names and contexts, and unbucketed candidate counts. The build
   exported 2,195 function names and 4,777 public method entries. The
   Laravel.io source-only check covered 22 public function names and one
   public method. It observed 29 syntax categories and eight offset tuples

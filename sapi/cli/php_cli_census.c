@@ -476,6 +476,32 @@ static void census_report_symbols(zval *symbols, const census_source_facts *fact
 	}
 }
 
+static void census_report_keywords(zval *matches, const census_source_facts *facts)
+{
+	array_init(matches);
+	for (size_t keyword = 0; keyword < CENSUS_KEYWORD_COUNT; keyword++) {
+		zval occurrences;
+		array_init(&occurrences);
+		for (size_t context = 0; context < CENSUS_KEYWORD_CONTEXT_COUNT; context++) {
+			for (size_t spelling = 0; spelling < CENSUS_KEYWORD_CASE_COUNT; spelling++) {
+				const size_t count = facts->keyword_matches[keyword][context][spelling];
+				if (count) {
+					add_assoc_string(&occurrences, php_cli_census_keyword_contexts[context][spelling],
+						php_cli_census_bucket(count));
+				}
+			}
+		}
+		if (zend_hash_num_elements(Z_ARRVAL(occurrences))) {
+			add_assoc_zval(matches, php_cli_census_keywords[keyword], &occurrences);
+		} else {
+			zval_ptr_dtor(&occurrences);
+		}
+	}
+	if (!zend_hash_num_elements(Z_ARRVAL_P(matches))) {
+		convert_to_object(matches);
+	}
+}
+
 static void census_report_class_names(zval *rows, const census_source_facts *facts)
 {
 	static const char *const operands[] = {
@@ -497,6 +523,11 @@ static void census_report_class_names(zval *rows, const census_source_facts *fac
 		[CENSUS_IMPORT_CLASS] = "class",
 		[CENSUS_IMPORT_PREFIX] = "prefix",
 	};
+	static const char *const resolutions[] = {
+		[CENSUS_CLASS_NAME_UNRESOLVED] = "ambiguous",
+		[CENSUS_CLASS_NAME_KNOWN_CLASS] = "known_class",
+		[CENSUS_CLASS_NAME_KNOWN_NAMESPACE] = "known_namespace_prefix",
+	};
 	array_init(rows);
 	for (unsigned int operand = 0; operand < CENSUS_OPERAND_COUNT; operand++) {
 		for (unsigned int form = 0; form < CENSUS_NAME_FORM_COUNT; form++) {
@@ -506,15 +537,13 @@ static void census_report_class_names(zval *rows, const census_source_facts *fac
 					if (counts[state] == 0) {
 						continue;
 					}
-					const char *resolution = state == CENSUS_CLASS_NAME_REGISTERED ? "known_class"
-						: (operand == CENSUS_OPERAND_NAME ? "ambiguous" : "unknown");
 					zval row;
 					array_init(&row);
 					add_assoc_string(&row, "count", php_cli_census_bucket(counts[state]));
 					add_assoc_string(&row, "operand", operands[operand]);
 					add_assoc_string(&row, "name_form", names[form]);
 					add_assoc_string(&row, "import_match", imports[import]);
-					add_assoc_string(&row, "resolution", resolution);
+					add_assoc_string(&row, "resolution", operand == CENSUS_OPERAND_NAME ? resolutions[state] : "unknown");
 					add_next_index_zval(rows, &row);
 				}
 			}
@@ -637,13 +666,8 @@ static void census_report_group(zval *group, const census_scan *scan, zval *data
 		census_report_array_offsets(&array_offsets, &scan->facts);
 		add_assoc_zval(data, "array_offsets", &array_offsets);
 
-		zval candidates, occurrences;
-		array_init(&candidates);
-		array_init(&occurrences);
-		add_assoc_string(&occurrences, "class_constant_exact", php_cli_census_bucket(scan->facts.namespace_constants));
-		add_assoc_string(&occurrences, "class_constant_case_variant",
-			php_cli_census_bucket(scan->facts.namespace_constant_case_variants));
-		add_assoc_zval(&candidates, "namespace", &occurrences);
+		zval candidates;
+		census_report_keywords(&candidates, &scan->facts);
 		add_assoc_zval(data, "keyword_matches", &candidates);
 	} else {
 		add_assoc_null(group, "files_discovered");

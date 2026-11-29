@@ -105,7 +105,8 @@ enum {
 
 enum {
 	CENSUS_CLASS_NAME_UNRESOLVED,
-	CENSUS_CLASS_NAME_REGISTERED,
+	CENSUS_CLASS_NAME_KNOWN_CLASS,
+	CENSUS_CLASS_NAME_KNOWN_NAMESPACE,
 	CENSUS_CLASS_NAME_STATES,
 };
 
@@ -205,6 +206,7 @@ typedef enum {
 	X(EVAL, "eval") \
 	X(SILENCE, "error_suppression") \
 	X(MAGIC_NAMESPACE, "__NAMESPACE__") \
+	X(NAMESPACE_CONCAT, "namespace_string_concat") \
 	X(INCLUDE, "include") \
 	X(REQUIRE, "require") \
 	X(INCLUDE_ONCE, "include_once") \
@@ -224,6 +226,55 @@ typedef enum {
 #undef CENSUS_SYNTAX_ID
 	CENSUS_SYNTAX_COUNT,
 } census_syntax;
+
+#define CENSUS_KEYWORD_CANDIDATES(X) \
+	X(LET, "let") \
+	X(IS, "is") \
+	X(IN, "in") \
+	X(OUT, "out") \
+	X(INOUT, "inout") \
+	X(NAMESPACE, "namespace") \
+	X(READONLY, "readonly") \
+	X(UNDERSCORE, "_")
+
+enum {
+#define CENSUS_KEYWORD_ID(id, name) CENSUS_KEYWORD_##id,
+	CENSUS_KEYWORD_CANDIDATES(CENSUS_KEYWORD_ID)
+#undef CENSUS_KEYWORD_ID
+	CENSUS_KEYWORD_COUNT,
+};
+
+#define CENSUS_KEYWORD_CONTEXTS(X) \
+	X(CLASS_ALIAS, "class_alias", "") \
+	X(CLASS_CONSTANT, "class_constant", "_exact") \
+	X(INTERFACE_CONSTANT, "interface_constant", "_exact") \
+	X(TRAIT_CONSTANT, "trait_constant", "_exact") \
+	X(ENUM_CONSTANT, "enum_constant", "_exact") \
+	X(ENUM_CASE, "enum_case_declaration", "") \
+	X(CLASS, "class_declaration", "") \
+	X(CLASS_IMPORT, "class_import_alias", "") \
+	X(CONSTANT, "constant_declaration", "") \
+	X(CONSTANT_IMPORT, "constant_import_alias", "") \
+	X(ENUM, "enum_declaration", "") \
+	X(FUNCTION, "function_declaration", "") \
+	X(FUNCTION_IMPORT, "function_import_alias", "") \
+	X(INTERFACE, "interface_declaration", "") \
+	X(METHOD, "method_declaration", "") \
+	X(NAMESPACE, "namespace_component", "") \
+	X(TRAIT, "trait_declaration", "")
+
+typedef enum {
+#define CENSUS_KEYWORD_CONTEXT_ID(id, name, exact_suffix) CENSUS_KEYWORD_CONTEXT_##id,
+	CENSUS_KEYWORD_CONTEXTS(CENSUS_KEYWORD_CONTEXT_ID)
+#undef CENSUS_KEYWORD_CONTEXT_ID
+	CENSUS_KEYWORD_CONTEXT_COUNT,
+} census_keyword_context;
+
+enum {
+	CENSUS_KEYWORD_EXACT,
+	CENSUS_KEYWORD_CASE_VARIANT,
+	CENSUS_KEYWORD_CASE_COUNT,
+};
 
 enum {
 	CENSUS_GROUPED_PROPERTY,
@@ -257,6 +308,7 @@ typedef enum {
 typedef struct {
 	const zend_ast *parent;
 	census_offset_operation offset_operation;
+	uint32_t class_flags;
 	bool in_finally;
 	bool destructuring;
 } census_syntax_context;
@@ -266,8 +318,7 @@ typedef struct {
 	size_t grouped_attributes[CENSUS_GROUPED_TARGETS][CENSUS_BUCKET_COUNT];
 	size_t array_offsets[CENSUS_OFFSET_OPERATIONS][CENSUS_OFFSET_TYPES][CENSUS_OFFSET_TYPES];
 	bool saw_strict_types;
-	size_t namespace_constants;
-	size_t namespace_constant_case_variants;
+	size_t keyword_matches[CENSUS_KEYWORD_COUNT][CENSUS_KEYWORD_CONTEXT_COUNT][CENSUS_KEYWORD_CASE_COUNT];
 	size_t unresolved_calls;
 	size_t class_names[CENSUS_OPERAND_COUNT][CENSUS_NAME_FORM_COUNT][CENSUS_IMPORT_COUNT][CENSUS_CLASS_NAME_STATES];
 	HashTable call_shapes;
@@ -288,7 +339,7 @@ const zend_internal_function *php_cli_census_method(const zend_class_entry *ce, 
 bool php_cli_census_class_constant(const zend_class_entry *ce, zend_string *name);
 const zend_property_info *php_cli_census_property(const zend_class_entry *ce, zend_string *name);
 zend_string *php_cli_census_property_name(const zend_class_entry *ce, const zend_string *name);
-bool php_cli_census_variable(const zend_string *name);
+bool php_cli_census_variable(zend_string *name);
 zend_string *php_cli_census_stream_wrapper(const zend_string *path);
 census_filter php_cli_census_stream_filter(const zend_string *name);
 const char *php_cli_census_filter_name(census_filter filter);
@@ -301,6 +352,11 @@ extern const char *const php_cli_census_symbol_families[CENSUS_SYMBOL_FAMILY_COU
 extern const char *const php_cli_census_symbol_uses[CENSUS_SYMBOL_USE_COUNT];
 void php_cli_census_api_rules(zval *report);
 extern const char *const php_cli_census_syntax_names[CENSUS_SYNTAX_COUNT];
+extern const char *const php_cli_census_keywords[CENSUS_KEYWORD_COUNT];
+extern const char *const php_cli_census_keyword_contexts[CENSUS_KEYWORD_CONTEXT_COUNT][CENSUS_KEYWORD_CASE_COUNT];
+void php_cli_census_record_keyword(census_source_facts *facts, census_keyword_context context,
+	const char *text, size_t length);
+const zend_string *php_cli_census_namespace_suffix(const zend_ast *ast);
 void php_cli_census_syntax_token(census_source_facts *facts, int token, const char *text, size_t length);
 void php_cli_census_syntax_node(census_source_facts *facts, zend_ast *ast, census_syntax_context context);
 census_syntax_context php_cli_census_syntax_child(zend_ast *parent, uint32_t child_index, census_syntax_context context);

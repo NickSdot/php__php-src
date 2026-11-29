@@ -126,7 +126,7 @@ zend_string *php_cli_census_property_name(const zend_class_entry *ce, const zend
 	return zend_string_concat3(ZSTR_VAL(ce->name), ZSTR_LEN(ce->name), "::$", 3, ZSTR_VAL(name), ZSTR_LEN(name));
 }
 
-bool php_cli_census_variable(const zend_string *name)
+bool php_cli_census_variable(zend_string *name)
 {
 	for (size_t i = 0; i < sizeof(census_predefined_variables) / sizeof(census_predefined_variables[0]); i++) {
 		const char *registered = census_predefined_variables[i];
@@ -430,4 +430,17 @@ void php_cli_census_api_rules(zval *report)
 		add_next_index_string(&syntax, php_cli_census_syntax_names[i]);
 	}
 	add_assoc_zval(report, "syntax", &syntax);
+	zval keywords, contexts;
+	array_init_size(&keywords, CENSUS_KEYWORD_COUNT);
+	for (size_t i = 0; i < CENSUS_KEYWORD_COUNT; i++) {
+		add_next_index_string(&keywords, php_cli_census_keywords[i]);
+	}
+	array_init_size(&contexts, CENSUS_KEYWORD_CONTEXT_COUNT * CENSUS_KEYWORD_CASE_COUNT);
+	for (size_t context = 0; context < CENSUS_KEYWORD_CONTEXT_COUNT; context++) {
+		for (size_t spelling = 0; spelling < CENSUS_KEYWORD_CASE_COUNT; spelling++) {
+			add_next_index_string(&contexts, php_cli_census_keyword_contexts[context][spelling]);
+		}
+	}
+	add_assoc_zval(report, "keyword_candidates", &keywords);
+	add_assoc_zval(report, "keyword_contexts", &contexts);
 }

@@ -20,6 +20,47 @@ const char *const php_cli_census_syntax_names[CENSUS_SYNTAX_COUNT] = {
 #undef CENSUS_SYNTAX_NAME
 };
 
+const char *const php_cli_census_keywords[CENSUS_KEYWORD_COUNT] = {
+#define CENSUS_KEYWORD_NAME(id, name) [CENSUS_KEYWORD_##id] = name,
+	CENSUS_KEYWORD_CANDIDATES(CENSUS_KEYWORD_NAME)
+#undef CENSUS_KEYWORD_NAME
+};
+
+const char *const php_cli_census_keyword_contexts[CENSUS_KEYWORD_CONTEXT_COUNT][CENSUS_KEYWORD_CASE_COUNT] = {
+#define CENSUS_KEYWORD_CONTEXT_NAME(id, name, exact_suffix) \
+	[CENSUS_KEYWORD_CONTEXT_##id] = {name exact_suffix, name "_case_variant"},
+	CENSUS_KEYWORD_CONTEXTS(CENSUS_KEYWORD_CONTEXT_NAME)
+#undef CENSUS_KEYWORD_CONTEXT_NAME
+};
+
+void php_cli_census_record_keyword(census_source_facts *facts, census_keyword_context context,
+		const char *text, size_t length)
+{
+	for (size_t i = 0; i < CENSUS_KEYWORD_COUNT; i++) {
+		const char *candidate = php_cli_census_keywords[i];
+		if (length == strlen(candidate) && zend_binary_strcasecmp(text, length, candidate, length) == 0) {
+			const bool exact = memcmp(text, candidate, length) == 0;
+			facts->keyword_matches[i][context][exact ? CENSUS_KEYWORD_EXACT : CENSUS_KEYWORD_CASE_VARIANT]++;
+			return;
+		}
+	}
+}
+
+const zend_string *php_cli_census_namespace_suffix(const zend_ast *ast)
+{
+	if (ast->kind != ZEND_AST_BINARY_OP || ast->attr != ZEND_CONCAT) {
+		return NULL;
+	}
+	const zend_ast *prefix = ast->child[0];
+	zend_ast *suffix = ast->child[1];
+	if (prefix->kind != ZEND_AST_MAGIC_CONST || prefix->attr != T_NS_C
+			|| suffix->kind != ZEND_AST_ZVAL || Z_TYPE_P(zend_ast_get_zval(suffix)) != IS_STRING) {
+		return NULL;
+	}
+	const zend_string *value = zend_ast_get_str(suffix);
+	return ZSTR_LEN(value) > 1 && ZSTR_VAL(value)[0] == '\\' ? value : NULL;
+}
+
 void php_cli_census_syntax_token(census_source_facts *facts, int token, const char *text, size_t length)
 {
 	census_syntax canonical, alias;
@@ -188,6 +229,12 @@ static void census_simple_syntax(census_source_facts *facts, zend_ast *ast, cens
 			break;
 		case ZEND_AST_BINARY_OP:
 			switch (ast->attr) {
+				case ZEND_CONCAT:
+					if (!php_cli_census_namespace_suffix(ast)) {
+						return;
+					}
+					name = CENSUS_SYNTAX_NAMESPACE_CONCAT;
+					break;
 				case ZEND_IS_IDENTICAL:
 				case ZEND_IS_NOT_IDENTICAL:
 					name = CENSUS_SYNTAX_STRICT_COMPARE;
@@ -290,6 +337,7 @@ census_syntax_context php_cli_census_syntax_child(zend_ast *parent, uint32_t ind
 	return (census_syntax_context) {
 		.parent = parent,
 		.offset_operation = census_child_offset_operation(parent, index, context),
+		.class_flags = parent->kind == ZEND_AST_CLASS ? ((zend_ast_decl *) parent)->flags : context.class_flags,
 		.in_finally = (context.in_finally && !zend_ast_is_decl(parent)) || (parent->kind == ZEND_AST_TRY && index == 2),
 		.destructuring = destructuring,
 	};
