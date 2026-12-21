@@ -166,7 +166,7 @@ static void zho_declared_it_fetch_current(zend_object_iterator *iter)
 		if (hooked_iter->by_ref
 		 && (get == NULL
 		  || !(get->common.fn_flags & ZEND_ACC_RETURN_REFERENCE))) {
-			zend_throw_error(NULL, "Cannot create reference to property %s::$%s",
+			zend_throw_error(NULL, "Property %s::$%s requires a by-reference get hook for by-reference iteration",
 				ZSTR_VAL(zobj->ce->name), zend_get_unmangled_property_name(prop_info->name));
 			return;
 		}

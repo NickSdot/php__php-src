@@ -13,4 +13,4 @@ class C implements I {
 }
 ?>
 --EXPECTF--
-Fatal error: Readonly property C::$prop cannot implement set hook required by interface I::$prop in %s on line %d
+Fatal error: Property C::$prop must be writable to satisfy I::$prop, but is readonly in %s on line %d

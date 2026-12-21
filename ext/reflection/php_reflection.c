@@ -6072,9 +6072,8 @@ static zend_result reflection_property_check_lazy_compatible(
 
 	if (prop->flags & ZEND_ACC_VIRTUAL) {
 		zend_throw_exception_ex(reflection_exception_ptr, 0,
-				"Cannot use %s() on virtual property %pS::$%pS",
-				method, prop->ce->name,
-				unmangled_name);
+				"Property %s::$%pS is virtual and cannot be used with %s()",
+				ZSTR_VAL(prop->ce->name), unmangled_name, method);
 		return FAILURE;
 	}
 

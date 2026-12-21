@@ -233,8 +233,8 @@ static zend_string *validate_nodiscard(
 	ZEND_ASSERT(CG(in_compilation));
 	const zend_string *prop_info_name = CG(context).active_property_info_name;
 	if (prop_info_name != NULL) {
-		// Applied to a hook
-		return ZSTR_INIT_LITERAL("#[\\NoDiscard] is not supported for property hooks", 0);
+		return zend_strpprintf(0, "Property %s::$%s cannot use #[\\NoDiscard] on a hook",
+			ZSTR_VAL(scope->name), zend_get_unmangled_property_name(prop_info_name));
 	}
 	zend_op_array *op_array = CG(active_op_array);
 	op_array->fn_flags |= ZEND_ACC_NODISCARD;

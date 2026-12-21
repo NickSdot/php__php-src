@@ -12091,24 +12091,26 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_INIT_PARENT_P
 	zend_class_entry *ce = EX(func)->common.scope;
 	ZEND_ASSERT(ce);
 
+	zend_string *property_name = Z_STR_P(RT_CONSTANT(opline, opline->op1));
 	zend_class_entry *parent_ce = ce->parent;
 	if (!parent_ce) {
-		zend_throw_error(NULL, "Cannot use \"parent\" when current class scope has no parent");
+		zend_throw_error(NULL, "Property %s::$%pS cannot call a parent hook because the class has no parent",
+			ZSTR_VAL(ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}
 
-	zend_string *property_name = Z_STR_P(RT_CONSTANT(opline, opline->op1));
 	zend_property_hook_kind hook_kind = opline->op2.num;
 
 	zend_property_info *prop_info = zend_hash_find_ptr(&parent_ce->properties_info, property_name);
 	if (!prop_info) {
-		zend_throw_error(NULL, "Undefined property %s::$%s", ZSTR_VAL(parent_ce->name), ZSTR_VAL(property_name));
+		zend_throw_error(NULL, "Property %s::$%pS is undefined", ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}
 	if (prop_info->flags & ZEND_ACC_PRIVATE) {
-		zend_throw_error(NULL, "Cannot access private property %s::$%s", ZSTR_VAL(parent_ce->name), ZSTR_VAL(property_name));
+		zend_throw_error(NULL, "Property %s::$%pS is private and cannot be accessed by a child hook",
+			ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}
@@ -64821,24 +64823,26 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_INIT_PARENT_PROPER
 	zend_class_entry *ce = EX(func)->common.scope;
 	ZEND_ASSERT(ce);
 
+	zend_string *property_name = Z_STR_P(RT_CONSTANT(opline, opline->op1));
 	zend_class_entry *parent_ce = ce->parent;
 	if (!parent_ce) {
-		zend_throw_error(NULL, "Cannot use \"parent\" when current class scope has no parent");
+		zend_throw_error(NULL, "Property %s::$%pS cannot call a parent hook because the class has no parent",
+			ZSTR_VAL(ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}
 
-	zend_string *property_name = Z_STR_P(RT_CONSTANT(opline, opline->op1));
 	zend_property_hook_kind hook_kind = opline->op2.num;
 
 	zend_property_info *prop_info = zend_hash_find_ptr(&parent_ce->properties_info, property_name);
 	if (!prop_info) {
-		zend_throw_error(NULL, "Undefined property %s::$%s", ZSTR_VAL(parent_ce->name), ZSTR_VAL(property_name));
+		zend_throw_error(NULL, "Property %s::$%pS is undefined", ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}
 	if (prop_info->flags & ZEND_ACC_PRIVATE) {
-		zend_throw_error(NULL, "Cannot access private property %s::$%s", ZSTR_VAL(parent_ce->name), ZSTR_VAL(property_name));
+		zend_throw_error(NULL, "Property %s::$%pS is private and cannot be accessed by a child hook",
+			ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}

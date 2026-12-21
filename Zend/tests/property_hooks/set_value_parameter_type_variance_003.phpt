@@ -14,4 +14,4 @@ interface Y {}
 
 ?>
 --EXPECTF--
-Fatal error: Type of parameter $prop of hook Test::$prop::set must be compatible with property type in %s on line %d
+Fatal error: Property Test::$prop has a set hook parameter $prop incompatible with the property type in %s on line %d

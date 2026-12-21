@@ -41,8 +41,8 @@ test($obj, 'name');
 Cannot use setRawValueWithoutLazyInitialization() on static property Demo::$myStatic
 Cannot use skipLazyInitialization() on static property Demo::$myStatic
 
-Cannot use setRawValueWithoutLazyInitialization() on virtual property Demo::$myVirtual
-Cannot use skipLazyInitialization() on virtual property Demo::$myVirtual
+Property Demo::$myVirtual is virtual and cannot be used with setRawValueWithoutLazyInitialization()
+Property Demo::$myVirtual is virtual and cannot be used with skipLazyInitialization()
 
 Cannot use setRawValueWithoutLazyInitialization() on dynamic property Demo::$myDynamic
 Cannot use skipLazyInitialization() on dynamic property Demo::$myDynamic

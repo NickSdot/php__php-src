@@ -18,4 +18,4 @@ try {
 
 ?>
 --EXPECT--
-Cannot use "parent" when current class scope has no parent
+Property Foo::$prop cannot call a parent hook because the class has no parent

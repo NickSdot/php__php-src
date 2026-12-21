@@ -31,4 +31,4 @@ try {
 ?>
 --EXPECT--
 int(42)
-Cannot create reference to property ByVal::$byVal
+Property ByVal::$byVal requires a by-reference get hook for by-reference iteration

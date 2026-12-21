@@ -570,8 +570,8 @@ static int is_property_visibility_changed(zend_class_entry *ce, zval *key)
 				return 1;
 			} else {
 				php_error_docref(NULL, E_WARNING,
-					"Cannot unserialize value for virtual property %s::$%s",
-					ZSTR_VAL(existing_propinfo->ce->name), Z_STRVAL_P(key));
+					"Property %s::$%s is virtual and cannot be unserialized",
+					ZSTR_VAL(existing_propinfo->ce->name), unmangled_prop);
 				zval_ptr_dtor_str(key);
 				return -1;
 			}

@@ -33,6 +33,8 @@ class Test {
             echo __FUNCTION__, "\n";
         }
     }
+    public $getOnly { get => 42; }
+    public $setOnly { set {} }
     private $plainProp;
 
     public function __get($name) {
@@ -63,6 +65,8 @@ function test($class, $prop) {
 test(Test::class, 'publicProp');
 test(Test::class, 'privateProp');
 test(Test::class, 'virtualProp');
+test(Test::class, 'getOnly');
+test(Test::class, 'setOnly');
 test(Test::class, 'plainProp');
 test(Unguarded::class, 'plainProp');
 
@@ -70,7 +74,11 @@ test(Unguarded::class, 'plainProp');
 --EXPECT--
 int(42)
 int(42)
-Must not write to virtual property Test::$virtualProp
-Must not read from virtual property Test::$virtualProp
+Property Test::$virtualProp is virtual and has no backing value
+Property Test::$virtualProp is virtual and has no backing value
+Property Test::$getOnly is virtual and get-only, so it cannot be written
+Property Test::$getOnly is virtual and has no backing value
+Property Test::$setOnly is virtual and has no backing value
+Property Test::$setOnly is virtual and set-only, so it cannot be read
 int(42)
 int(42)

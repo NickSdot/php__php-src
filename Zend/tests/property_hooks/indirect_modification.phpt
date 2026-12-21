@@ -43,9 +43,9 @@ Test::$byVal::set
 Test::$byVal::set
 int(3)
 Test::$byVal::set
-Indirect modification of Test::$byVal is not allowed
+Property Test::$byVal cannot be modified indirectly
 array(0) {
 }
-Indirect modification of Test::$byVal is not allowed
+Property Test::$byVal cannot be modified indirectly
 array(0) {
 }

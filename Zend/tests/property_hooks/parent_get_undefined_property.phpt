@@ -22,4 +22,4 @@ try {
 
 ?>
 --EXPECT--
-Undefined property P::$prop
+Property P::$prop is undefined

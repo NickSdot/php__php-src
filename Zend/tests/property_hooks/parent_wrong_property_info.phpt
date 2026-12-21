@@ -22,4 +22,4 @@ try {
 
 ?>
 --EXPECT--
-Cannot access private property A::$prop
+Property A::$prop is private and cannot be accessed by a child hook

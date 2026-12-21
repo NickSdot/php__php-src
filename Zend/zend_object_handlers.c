@@ -729,11 +729,18 @@ static bool zend_should_call_hook(const zend_property_info *prop_info, const zen
 	return true;
 }
 
-static ZEND_COLD void zend_throw_no_prop_backing_value_access(const zend_string *class_name, const zend_string *prop_name, bool is_read)
+static ZEND_COLD void zend_throw_missing_property_operation(
+		const zend_string *class_name, const zend_string *prop_name, zend_property_hook_kind kind)
 {
-	zend_throw_error(NULL, "Must not %s virtual property %s::$%s",
-		is_read ? "read from" : "write to",
-		ZSTR_VAL(class_name), ZSTR_VAL(prop_name));
+	bool is_read = kind == ZEND_PROPERTY_HOOK_GET;
+	zend_throw_error(NULL, "Property %s::$%pS is virtual and %s-only, so it cannot be %s",
+		ZSTR_VAL(class_name), prop_name, is_read ? "set" : "get", is_read ? "read" : "written");
+}
+
+static ZEND_COLD void zend_throw_no_prop_backing_value_access(
+		const zend_string *class_name, const zend_string *prop_name)
+{
+	zend_throw_error(NULL, "Property %s::$%pS is virtual and has no backing value", ZSTR_VAL(class_name), prop_name);
 }
 
 static bool zend_call_get_hook(
@@ -742,7 +749,7 @@ static bool zend_call_get_hook(
 {
 	if (!zend_should_call_hook(prop_info, zobj)) {
 		if (UNEXPECTED(prop_info->flags & ZEND_ACC_VIRTUAL)) {
-			zend_throw_no_prop_backing_value_access(zobj->ce->name, prop_name, /* is_read */ true);
+			zend_throw_no_prop_backing_value_access(zobj->ce->name, prop_name);
 		}
 		return false;
 	}
@@ -832,8 +839,7 @@ try_again:
 		zend_function *get = prop_info->hooks[ZEND_PROPERTY_HOOK_GET];
 		if (!get) {
 			if (prop_info->flags & ZEND_ACC_VIRTUAL) {
-				zend_throw_error(NULL, "Cannot read from set-only virtual property %s::$%s",
-					ZSTR_VAL(zobj->ce->name), ZSTR_VAL(name));
+				zend_throw_missing_property_operation(zobj->ce->name, name, ZEND_PROPERTY_HOOK_GET);
 				return &EG(uninitialized_zval);
 			}
 			/* Cache the fact that this hook has trivial read. This only applies to
@@ -850,7 +856,7 @@ try_again:
 
 			if (UNEXPECTED(type == BP_VAR_W || type == BP_VAR_RW || type == BP_VAR_UNSET)) {
 				if (UNEXPECTED(Z_TYPE_P(retval) != IS_OBJECT)) {
-					zend_throw_error(NULL, "Indirect modification of %s::$%s is not allowed",
+					zend_throw_error(NULL, "Property %s::$%s cannot be modified indirectly",
 						ZSTR_VAL(zobj->ce->name), ZSTR_VAL(name));
 					goto exit;
 				}
@@ -894,7 +900,7 @@ try_again:
 			if (!Z_ISREF_P(rv)
 			 && (type == BP_VAR_W || type == BP_VAR_RW || type == BP_VAR_UNSET)
 			 && UNEXPECTED(Z_TYPE_P(rv) != IS_OBJECT)) {
-				zend_throw_error(NULL, "Indirect modification of %s::$%s is not allowed",
+				zend_throw_error(NULL, "Property %s::$%s cannot be modified indirectly",
 					ZSTR_VAL(ce->name), ZSTR_VAL(name));
 			}
 		} else {
@@ -1226,7 +1232,7 @@ found:;
 
 		if (!set) {
 			if (prop_info->flags & ZEND_ACC_VIRTUAL) {
-				zend_throw_error(NULL, "Cannot write to get-only virtual property %s::$%s", ZSTR_VAL(zobj->ce->name), ZSTR_VAL(name));
+				zend_throw_missing_property_operation(zobj->ce->name, name, ZEND_PROPERTY_HOOK_SET);
 				variable_ptr = &EG(error_zval);
 				goto exit;
 			}
@@ -1240,7 +1246,7 @@ found:;
 
 		if (!zend_should_call_hook(prop_info, zobj)) {
 			if (prop_info->flags & ZEND_ACC_VIRTUAL) {
-				zend_throw_no_prop_backing_value_access(zobj->ce->name, name, /* is_read */ false);
+				zend_throw_no_prop_backing_value_access(zobj->ce->name, name);
 				variable_ptr = &EG(error_zval);
 				goto exit;
 			}
@@ -1673,7 +1679,7 @@ ZEND_API void zend_std_unset_property(zend_object *zobj, zend_string *name, void
 			return;
 		}
 	} else if (IS_HOOKED_PROPERTY_OFFSET(property_offset)) {
-		zend_throw_error(NULL, "Cannot unset hooked property %s::$%s",
+		zend_throw_error(NULL, "Property %s::$%s has hooks and cannot be unset",
 			ZSTR_VAL(zobj->ce->name), ZSTR_VAL(name));
 		return;
 	} else if (UNEXPECTED(EG(exception))) {
@@ -2472,8 +2478,7 @@ found:
 
 		if (!get) {
 			if (prop_info->flags & ZEND_ACC_VIRTUAL) {
-				zend_throw_error(NULL, "Cannot read from set-only virtual property %s::$%s",
-					ZSTR_VAL(zobj->ce->name), ZSTR_VAL(name));
+				zend_throw_missing_property_operation(zobj->ce->name, name, ZEND_PROPERTY_HOOK_GET);
 				return 0;
 			} else {
 				property_offset = prop_info->offset;

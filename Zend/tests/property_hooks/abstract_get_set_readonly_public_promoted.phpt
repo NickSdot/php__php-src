@@ -10,4 +10,4 @@ class C extends A {
 }
 ?>
 --EXPECTF--
-Fatal error: Readonly property C::$prop cannot implement set hook required by class A::$prop in %s on line %d
+Fatal error: Property C::$prop must be writable to satisfy A::$prop, but is readonly in %s on line %d
