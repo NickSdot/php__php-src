@@ -21,4 +21,4 @@ class C {
 
 ?>
 --EXPECTF--
-Fatal error: Property C::$prop has conflicting hook declarations from C and T in %s on line %d
+Fatal error: Property C::$prop is declared by both C and T, and hooked properties cannot be merged in %s on line %d

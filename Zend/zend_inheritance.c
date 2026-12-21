@@ -2948,7 +2948,7 @@ static void zend_do_traits_property_binding(zend_class_entry *ce, zend_class_ent
 
 					if (colliding_prop->hooks || property_info->hooks) {
 						zend_error_noreturn(E_COMPILE_ERROR,
-							"Property %s::$%pS has conflicting hook declarations from %s and %s",
+							"Property %s::$%pS is declared by both %s and %s, and hooked properties cannot be merged",
 							ZSTR_VAL(ce->name), prop_name,
 							ZSTR_VAL(find_first_property_definition(ce, traits, i, prop_name, colliding_prop->ce)->name),
 							ZSTR_VAL(property_info->ce->name));

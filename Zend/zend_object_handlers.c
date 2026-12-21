@@ -1972,6 +1972,7 @@ ZEND_API zend_function *zend_get_property_hook_trampoline(
 	func->internal_function.module = NULL;
 
 	func->internal_function.reserved[0] = prop_name;
+
 	/* Optional Reflection method name for diagnostics. */
 	func->internal_function.reserved[1] = NULL;
 

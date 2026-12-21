@@ -9198,6 +9198,13 @@ static ZEND_COLD ZEND_NORETURN void zend_property_hook_modifier_conflict(
 		class_name, prop_name, first, second, hook_name);
 }
 
+static ZEND_COLD ZEND_NORETURN void zend_property_hooks_forbidden(
+		const char *class_name, const zend_string *prop_name, const char *modifier)
+{
+	zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS is %s and cannot declare hooks",
+		class_name, prop_name, modifier);
+}
+
 static void zend_compile_property_hooks(
 		zend_property_info *prop_info, zend_string *prop_name,
 		zend_ast *prop_type_ast, const zend_ast_list *hooks)
@@ -9206,8 +9213,7 @@ static void zend_compile_property_hooks(
 	const char *class_name = ZSTR_VAL(ce->name);
 
 	if (prop_info->flags & ZEND_ACC_READONLY) {
-		zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS is readonly and cannot declare hooks",
-			class_name, prop_name);
+		zend_property_hooks_forbidden(class_name, prop_name, "readonly");
 	}
 
 	if (hooks->children == 0) {
@@ -9229,8 +9235,7 @@ static void zend_compile_property_hooks(
 		hook->flags |= hook_visibility;
 
 		if (prop_info->flags & ZEND_ACC_STATIC) {
-			zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS is static and cannot declare hooks",
-				class_name, prop_name);
+			zend_property_hooks_forbidden(class_name, prop_name, "static");
 		}
 		if ((hook->flags & ZEND_ACC_FINAL) && (hook->flags & ZEND_ACC_PRIVATE)) {
 			zend_property_hook_modifier_conflict(class_name, prop_name, name, "final", "private");
