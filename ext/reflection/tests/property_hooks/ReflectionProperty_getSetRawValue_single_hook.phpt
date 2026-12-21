@@ -13,19 +13,19 @@ foreach (['getOnly', 'setOnly'] as $name) {
     $property = new ReflectionProperty(Test::class, $name);
     try {
         $property->setRawValue($object, 42);
-    } catch (Error $e) {
-        echo $e->getMessage(), "\n";
+    } catch (Throwable $e) {
+        echo $e::class, ': ', $e->getMessage(), "\n";
     }
     try {
         var_dump($property->getRawValue($object));
-    } catch (Error $e) {
-        echo $e->getMessage(), "\n";
+    } catch (Throwable $e) {
+        echo $e::class, ': ', $e->getMessage(), "\n";
     }
 }
 
 ?>
 --EXPECT--
-Property Test::$getOnly is virtual and get-only, so it cannot be written
-Property Test::$getOnly has no backing value and cannot be used with getRawValue()
-Property Test::$setOnly has no backing value and cannot be used with setRawValue()
-Property Test::$setOnly is virtual and set-only, so it cannot be read
+Error: Property Test::$getOnly is virtual and get-only, so it cannot be written
+Error: Property Test::$getOnly has no backing value and cannot be used with getRawValue()
+Error: Property Test::$setOnly has no backing value and cannot be used with setRawValue()
+Error: Property Test::$setOnly is virtual and set-only, so it cannot be read

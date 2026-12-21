@@ -12,10 +12,10 @@ class Foo {
 $foo = new Foo();
 try {
     $foo->prop = 42;
-} catch (Error $e) {
-    echo $e->getMessage(), "\n";
+} catch (Throwable $e) {
+    echo $e::class, ': ', $e->getMessage(), "\n";
 }
 
 ?>
 --EXPECT--
-Property Foo::$prop cannot call parent::$prop::set() because the class has no parent
+Error: Property Foo::$prop cannot call parent::$prop::set() because the class has no parent
