@@ -1319,10 +1319,10 @@ static ZEND_COLD void emit_set_hook_type_error(const zend_property_info *child, 
 	zend_type set_type = parent->hooks[ZEND_PROPERTY_HOOK_SET]->common.arg_info[0].type;
 	zend_string *type_str = zend_type_to_string_resolved(set_type, parent->ce);
 	zend_error_noreturn(E_COMPILE_ERROR,
-		"Property %s::$%s must accept %s or a supertype for writes (as in %s %s)",
+		"Property %s::$%s must accept %pS or a supertype for writes (as in %s %s)",
 		ZSTR_VAL(child->ce->name),
 		zend_get_unmangled_property_name(child->name),
-		ZSTR_VAL(type_str),
+		type_str,
 		zend_get_object_type_case(parent->ce, false),
 		ZSTR_VAL(parent->ce->name));
 }
@@ -3162,6 +3162,7 @@ void zend_verify_abstract_class(zend_class_entry *ce) /* {{{ */
 		if (first_hook_property && ai.cnt == 1 && ai.afn[0]->common.scope != first_hook_property->ce) {
 			emit_missing_property_operation(E_ERROR, ce, first_hook_property, ai.afn[0], first_hook_kind);
 		}
+		/* The summary describes the class even when all requirements belong to one property. */
 		const char *member = !first_hook_property ? "method" : method_count ? "member" : "property hook";
 		const char *plural = ai.cnt > 1 ? "s" : "";
 		if (!is_explicit_abstract && can_be_abstract) {

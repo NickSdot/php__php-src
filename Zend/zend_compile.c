@@ -9405,15 +9405,15 @@ static void zend_compile_prop_decl(zend_ast *ast, zend_ast *type_ast, uint32_t f
 	if (ce->ce_flags & ZEND_ACC_INTERFACE) {
 		const zend_string *name = zend_ast_get_str(list->child[0]->child[0]);
 		if (flags & ZEND_ACC_FINAL) {
-			zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS cannot be final in an interface", ZSTR_VAL(ce->name), name);
+			zend_error_noreturn(E_COMPILE_ERROR, "Property %pS::$%pS cannot be final in an interface", ce->name, name);
 		}
 		if (flags & (ZEND_ACC_PROTECTED|ZEND_ACC_PRIVATE)) {
-			zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS must be public in an interface", ZSTR_VAL(ce->name), name);
+			zend_error_noreturn(E_COMPILE_ERROR, "Property %pS::$%pS must be public in an interface", ce->name, name);
 		}
 		if (flags & ZEND_ACC_ABSTRACT) {
 			zend_error_noreturn(E_COMPILE_ERROR,
-				"Property %s::$%pS is implicitly abstract and cannot be declared abstract in an interface",
-				ZSTR_VAL(ce->name), name);
+				"Property %pS::$%pS is implicitly abstract and cannot be declared abstract in an interface",
+				ce->name, name);
 		}
 		flags |= ZEND_ACC_ABSTRACT;
 	}
@@ -9437,7 +9437,7 @@ static void zend_compile_prop_decl(zend_ast *ast, zend_ast *type_ast, uint32_t f
 		if (!hooks_ast) {
 			if (ce->ce_flags & ZEND_ACC_INTERFACE) {
 				zend_error_noreturn(E_COMPILE_ERROR,
-					"Property %s::$%pS must declare a hook because it is in an interface", ZSTR_VAL(ce->name), name);
+					"Property %pS::$%pS must declare a hook because it is in an interface", ce->name, name);
 			}
 			if (flags & ZEND_ACC_ABSTRACT) {
 				zend_error_noreturn(E_COMPILE_ERROR,
