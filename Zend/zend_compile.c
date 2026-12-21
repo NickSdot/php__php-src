@@ -5524,7 +5524,7 @@ static bool zend_compile_parent_property_hook_call(znode *result, const zend_ast
 			zend_error_noreturn(E_COMPILE_ERROR, "Property parent::$%pS cannot have its %pS hook converted to a Closure",
 				Z_STR_P(property_hook_name_zv), zend_ast_get_str(method_ast));
 		}
-		zend_error_noreturn(E_COMPILE_ERROR, "Cannot create Closure for parent property hook call");
+		zend_error_noreturn(E_COMPILE_ERROR, "A parent property hook cannot be converted to a Closure");
 	}
 
 	zend_string *property_name = zval_get_string(property_hook_name_zv);
@@ -5540,7 +5540,8 @@ static bool zend_compile_parent_property_hook_call(znode *result, const zend_ast
 
 	const char *unmangled_prop_name = zend_get_unmangled_property_name(prop_info_name);
 	if (!zend_string_equals_cstr(property_name, unmangled_prop_name, strlen(unmangled_prop_name))) {
-		zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%s cannot call parent::$%pS::%pS() from its hook",
+		zend_error_noreturn(E_COMPILE_ERROR,
+			"Property %s::$%s cannot call parent::$%pS::%pS() from a hook on a different property",
 			ZSTR_VAL(ce->name), unmangled_prop_name, property_name, hook_name);
 	}
 	if (hook_kind != CG(context).active_property_hook_kind) {

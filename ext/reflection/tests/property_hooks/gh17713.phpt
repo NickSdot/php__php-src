@@ -155,10 +155,10 @@ int(43)
 int(42)
 int(43)
 # Accessing Base->virtualProp from scope Base
-Property Base::$virtualProp is virtual and has no backing value
-Property Base::$virtualProp is virtual and has no backing value
-Property Base::$virtualProp is virtual and cannot be used with setRawValueWithoutLazyInitialization()
-Property Base::$virtualProp is virtual and has no backing value
+Property Base::$virtualProp has no backing value and cannot be used with setRawValue()
+Property Base::$virtualProp has no backing value and cannot be used with getRawValue()
+Property Base::$virtualProp has no backing value and cannot be used with setRawValueWithoutLazyInitialization()
+Property Base::$virtualProp has no backing value and cannot be used with getRawValue()
 # Accessing Test->dynamicProp from scope Base
 int(42)
 int(43)

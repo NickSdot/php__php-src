@@ -238,10 +238,10 @@ getValue(): string(5) "value"
 ## Property [ public virtual $virtual { get; set; } ]
 
 skipInitializerForProperty():
-ReflectionException: Property A::$virtual is virtual and cannot be used with skipLazyInitialization()
+ReflectionException: Property A::$virtual has no backing value and cannot be used with skipLazyInitialization()
 
 setRawValueWithoutLazyInitialization():
-ReflectionException: Property A::$virtual is virtual and cannot be used with setRawValueWithoutLazyInitialization()
+ReflectionException: Property A::$virtual has no backing value and cannot be used with setRawValueWithoutLazyInitialization()
 
 ## Property [ $dynamicProp ]
 
@@ -335,10 +335,10 @@ getValue(): string(5) "value"
 ## Property [ public virtual $virtual { get; set; } ]
 
 skipInitializerForProperty():
-ReflectionException: Property A::$virtual is virtual and cannot be used with skipLazyInitialization()
+ReflectionException: Property A::$virtual has no backing value and cannot be used with skipLazyInitialization()
 
 setRawValueWithoutLazyInitialization():
-ReflectionException: Property A::$virtual is virtual and cannot be used with setRawValueWithoutLazyInitialization()
+ReflectionException: Property A::$virtual has no backing value and cannot be used with setRawValueWithoutLazyInitialization()
 
 ## Property [ $dynamicProp ]
 

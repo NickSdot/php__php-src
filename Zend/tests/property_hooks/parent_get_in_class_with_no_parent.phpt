@@ -18,4 +18,4 @@ try {
 
 ?>
 --EXPECT--
-Property Foo::$prop cannot call a parent hook because the class has no parent
+Property Foo::$prop cannot call parent::$prop::get() because the class has no parent

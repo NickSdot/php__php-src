@@ -5940,6 +5940,15 @@ static zend_property_info *reflection_property_get_effective_prop(
 	return prop;
 }
 
+static zend_function *reflection_property_get_raw_value_trampoline(
+		const zend_property_info *prop, zend_property_hook_kind kind, zend_string *name)
+{
+	zend_function *func = zend_get_property_hook_trampoline(prop, kind, name);
+	/* Pass the method name to the backing-value diagnostic without bypassing object handlers. */
+	func->internal_function.reserved[1] = (void *) (kind == ZEND_PROPERTY_HOOK_GET ? "getRawValue" : "setRawValue");
+	return func;
+}
+
 ZEND_METHOD(ReflectionProperty, getRawValue)
 {
 	const reflection_object *intern;
@@ -5994,7 +6003,7 @@ ZEND_METHOD(ReflectionProperty, getRawValue)
 			RETURN_COPY_VALUE(member_p);
 		}
 	} else {
-		zend_function *func = zend_get_property_hook_trampoline(prop, ZEND_PROPERTY_HOOK_GET, ref->unmangled_name);
+		zend_function *func = reflection_property_get_raw_value_trampoline(prop, ZEND_PROPERTY_HOOK_GET, ref->unmangled_name);
 		zend_call_known_instance_method_with_0_params(func, Z_OBJ_P(object), return_value);
 	}
 }
@@ -6011,7 +6020,7 @@ static void zend_reflection_property_set_raw_value_ex(zend_property_info *prop,
 		object->handlers->write_property(object, unmangled_name, value, cache_slot);
 		EG(fake_scope) = old_scope;
 	} else {
-		zend_function *func = zend_get_property_hook_trampoline(prop, ZEND_PROPERTY_HOOK_SET, unmangled_name);
+		zend_function *func = reflection_property_get_raw_value_trampoline(prop, ZEND_PROPERTY_HOOK_SET, unmangled_name);
 		zend_call_known_instance_method_with_1_params(func, object, NULL, value);
 	}
 }
@@ -6072,7 +6081,7 @@ static zend_result reflection_property_check_lazy_compatible(
 
 	if (prop->flags & ZEND_ACC_VIRTUAL) {
 		zend_throw_exception_ex(reflection_exception_ptr, 0,
-				"Property %s::$%pS is virtual and cannot be used with %s()",
+				"Property %s::$%pS has no backing value and cannot be used with %s()",
 				ZSTR_VAL(prop->ce->name), unmangled_name, method);
 		return FAILURE;
 	}

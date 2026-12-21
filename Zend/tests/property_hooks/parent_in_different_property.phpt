@@ -13,4 +13,4 @@ class A {
 
 ?>
 --EXPECTF--
-Fatal error: Property A::$foo cannot call parent::$bar::get() from its hook in %s on line %d
+Fatal error: Property A::$foo cannot call parent::$bar::get() from a hook on a different property in %s on line %d
