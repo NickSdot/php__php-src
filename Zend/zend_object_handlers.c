@@ -733,6 +733,7 @@ static ZEND_COLD void zend_throw_missing_property_operation(
 		const zend_string *class_name, const zend_string *prop_name, zend_property_hook_kind kind)
 {
 	bool is_read = kind == ZEND_PROPERTY_HOOK_GET;
+
 	zend_throw_error(NULL, "Property %s::$%pS is virtual and %s-only, so it cannot be %s",
 		ZSTR_VAL(class_name), prop_name, is_read ? "set" : "get", is_read ? "read" : "written");
 }
@@ -741,17 +742,24 @@ static ZEND_COLD void zend_throw_no_prop_backing_value_access(
 		const zend_string *class_name, const zend_string *prop_name)
 {
 	const zend_execute_data *execute_data = EG(current_execute_data);
-	const zend_function *func = EX(func);
-	if (func->type == ZEND_INTERNAL_FUNCTION
-	 && (func->internal_function.handler == ZEND_FN(zend_parent_hook_get_trampoline)
-	  || func->internal_function.handler == ZEND_FN(zend_parent_hook_set_trampoline))) {
-		const char *method = func->internal_function.reserved[1];
-		if (method) {
-			zend_throw_error(NULL, "Property %s::$%pS has no backing value and cannot be used with %s()",
-				ZSTR_VAL(class_name), prop_name, method);
-			return;
+	const zend_function *func = execute_data ? EX(func) : NULL;
+	const char *method = NULL;
+
+	if (func && func->type == ZEND_INTERNAL_FUNCTION) {
+		zif_handler handler = func->internal_function.handler;
+
+		if (handler == ZEND_FN(zend_parent_hook_get_trampoline)
+		 || handler == ZEND_FN(zend_parent_hook_set_trampoline)) {
+			method = func->internal_function.reserved[ZEND_PROPERTY_HOOK_TRAMPOLINE_METHOD_SLOT];
 		}
 	}
+
+	if (method) {
+		zend_throw_error(NULL, "Property %s::$%pS has no backing value and cannot be used with %s()",
+			ZSTR_VAL(class_name), prop_name, method);
+		return;
+	}
+
 	zend_throw_error(NULL, "Property %s::$%pS is virtual and has no backing value", ZSTR_VAL(class_name), prop_name);
 }
 
@@ -1973,8 +1981,8 @@ ZEND_API zend_function *zend_get_property_hook_trampoline(
 
 	func->internal_function.reserved[0] = prop_name;
 
-	/* Optional Reflection method name for diagnostics. */
-	func->internal_function.reserved[1] = NULL;
+	/* Reset the optional Reflection method name when reusing EG(trampoline). */
+	func->internal_function.reserved[ZEND_PROPERTY_HOOK_TRAMPOLINE_METHOD_SLOT] = NULL;
 
 	return func;
 }

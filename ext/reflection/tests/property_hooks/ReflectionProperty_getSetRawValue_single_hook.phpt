@@ -3,7 +3,8 @@ ReflectionProperty raw access diagnostics for virtual properties with a single h
 --FILE--
 <?php
 
-class Test {
+class Test
+{
     public $getOnly { get => 42; }
     public $setOnly { set {} }
 }
@@ -11,11 +12,13 @@ class Test {
 $object = new Test();
 foreach (['getOnly', 'setOnly'] as $name) {
     $property = new ReflectionProperty(Test::class, $name);
+
     try {
         $property->setRawValue($object, 42);
     } catch (Throwable $e) {
         echo $e::class, ': ', $e->getMessage(), "\n";
     }
+
     try {
         var_dump($property->getRawValue($object));
     } catch (Throwable $e) {

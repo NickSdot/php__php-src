@@ -2,7 +2,9 @@
 Backed properties with a single hook can have asymmetric visibility
 --FILE--
 <?php
-class Example {
+
+class Example
+{
     public private(set) int $get = 1 { get => $this->get; }
     public private(set) int $set = 2 { set => $value; }
 
@@ -15,6 +17,7 @@ class Example {
 $example = new Example();
 $example->update();
 var_dump($example->get, $example->set);
+
 ?>
 --EXPECT--
 int(3)

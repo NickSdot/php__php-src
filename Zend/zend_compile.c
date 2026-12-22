@@ -5518,17 +5518,21 @@ static bool zend_compile_parent_property_hook_call(znode *result, const zend_ast
 	}
 
 	zend_ast *args_ast = ast->child[2];
-	zval *property_hook_name_zv = zend_ast_get_zval(class_ast->child[1]);
+	const zval *property_name_zv = zend_ast_get_zval(class_ast->child[1]);
+	zend_string *hook_name = zend_ast_get_str(method_ast);
+
 	if (args_ast->kind == ZEND_AST_CALLABLE_CONVERT) {
-		if (Z_TYPE_P(property_hook_name_zv) == IS_STRING) {
-			zend_error_noreturn(E_COMPILE_ERROR, "Property parent::$%pS cannot have its %pS hook converted to a Closure",
-				Z_STR_P(property_hook_name_zv), zend_ast_get_str(method_ast));
+
+		if (Z_TYPE_P(property_name_zv) == IS_STRING) {
+			zend_error_noreturn(E_COMPILE_ERROR,
+				"Property parent::$%pS cannot have its %pS hook converted to a Closure",
+				Z_STR_P(property_name_zv), hook_name);
 		}
+
 		zend_error_noreturn(E_COMPILE_ERROR, "A parent property hook cannot be converted to a Closure");
 	}
 
-	zend_string *property_name = zval_get_string(property_hook_name_zv);
-	zend_string *hook_name = zend_ast_get_str(method_ast);
+	zend_string *property_name = zval_get_string(property_name_zv);
 	zend_property_hook_kind hook_kind = zend_get_property_hook_kind_from_name(hook_name);
 	ZEND_ASSERT(hook_kind != (uint32_t)-1);
 

@@ -1368,21 +1368,24 @@ static ZEND_COLD ZEND_NORETURN void emit_missing_property_operation(
 		const zend_function *requirement, zend_property_hook_kind kind)
 {
 	const char *property = zend_get_unmangled_property_name(prop_info->name);
+	bool is_read = kind == ZEND_PROPERTY_HOOK_GET;
 	const char *reason = "";
-	if (kind == ZEND_PROPERTY_HOOK_SET && (prop_info->flags & ZEND_ACC_READONLY)) {
+
+	if (!is_read && (prop_info->flags & ZEND_ACC_READONLY)) {
 		reason = ", but is readonly";
 	} else if ((prop_info->flags & ZEND_ACC_VIRTUAL) && prop_info->hooks) {
-		zend_property_hook_kind other_kind = kind == ZEND_PROPERTY_HOOK_GET
-			? ZEND_PROPERTY_HOOK_SET : ZEND_PROPERTY_HOOK_GET;
+
+		zend_property_hook_kind other_kind = is_read ? ZEND_PROPERTY_HOOK_SET : ZEND_PROPERTY_HOOK_GET;
 		const zend_function *other_hook = prop_info->hooks[other_kind];
+
 		if (other_hook && !(other_hook->common.fn_flags & ZEND_ACC_ABSTRACT)) {
-			reason = kind == ZEND_PROPERTY_HOOK_GET
-				? ", but is virtual and set-only" : ", but is virtual and get-only";
+			reason = is_read ? ", but is virtual and set-only" : ", but is virtual and get-only";
 		}
 	}
-	/* Anonymous class names contain an internal suffix after a NUL byte. */
+
+	/* Use %s to omit the NUL-delimited suffix of anonymous class names. */
 	zend_error_noreturn(error_type, "Property %s::$%s must be %s to satisfy %s::$%s%s",
-		ZSTR_VAL(ce->name), property, kind == ZEND_PROPERTY_HOOK_GET ? "readable" : "writable",
+		ZSTR_VAL(ce->name), property, is_read ? "readable" : "writable",
 		ZEND_FN_SCOPE_NAME(requirement), property, reason);
 }
 
@@ -1505,15 +1508,18 @@ static void do_inherit_property(zend_property_info *parent_info, zend_string *ke
 				}
 				uint32_t child_set_visibility = child_info->flags & ZEND_ACC_PPP_SET_MASK;
 				if (child_set_visibility > parent_set_visibility) {
-					/* Readonly's implicit set visibility can hide a missing write operation. */
-					const zend_function *set = parent_info->hooks
+					const zend_function *parent_set = parent_info->hooks
 						? parent_info->hooks[ZEND_PROPERTY_HOOK_SET] : NULL;
+
+					/* Readonly's implicit set visibility can hide a missing write operation. */
 					if (!(ce->ce_flags & (ZEND_ACC_EXPLICIT_ABSTRACT_CLASS | ZEND_ACC_INTERFACE | ZEND_ACC_TRAIT))
-					 && set && (set->common.fn_flags & ZEND_ACC_ABSTRACT)
+					 && parent_set && (parent_set->common.fn_flags & ZEND_ACC_ABSTRACT)
 					 && (child_info->flags & ZEND_ACC_READONLY)
 					 && !property_has_operation(child_info, ZEND_PROPERTY_HOOK_SET)) {
-						emit_missing_property_operation(E_COMPILE_ERROR, ce, child_info, set, ZEND_PROPERTY_HOOK_SET);
+						emit_missing_property_operation(
+							E_COMPILE_ERROR, ce, child_info, parent_set, ZEND_PROPERTY_HOOK_SET);
 					}
+
 					zend_error_noreturn(
 						E_COMPILE_ERROR,
 						"Set access level of %s::$%s must be %s (as in class %s)%s",
@@ -3122,8 +3128,6 @@ void zend_verify_abstract_class(zend_class_entry *ce) /* {{{ */
 {
 	const zend_function *func;
 	zend_abstract_info ai;
-	const zend_property_info *first_hook_property = NULL;
-	zend_property_hook_kind first_hook_kind = ZEND_PROPERTY_HOOK_GET;
 	bool is_explicit_abstract = (ce->ce_flags & ZEND_ACC_EXPLICIT_ABSTRACT_CLASS) != 0;
 	bool can_be_abstract = (ce->ce_flags & (ZEND_ACC_ENUM|ZEND_ACC_ANON_CLASS)) == 0;
 	memset(&ai, 0, sizeof(ai));
@@ -3137,33 +3141,48 @@ void zend_verify_abstract_class(zend_class_entry *ce) /* {{{ */
 			}
 		}
 	} ZEND_HASH_FOREACH_END();
+
 	int method_count = ai.cnt;
+	const zend_property_info *first_hook_property = NULL;
+	zend_property_hook_kind first_hook_kind = ZEND_PROPERTY_HOOK_GET;
 
 	if (!is_explicit_abstract) {
 		const zend_property_info *prop_info;
 		ZEND_HASH_FOREACH_PTR(&ce->properties_info, prop_info) {
-			if (prop_info->hooks) {
-				for (uint32_t i = 0; i < ZEND_PROPERTY_HOOK_COUNT; i++) {
-					const zend_function *fn = prop_info->hooks[i];
-					if (fn && (fn->common.fn_flags & ZEND_ACC_ABSTRACT)) {
-						if (!first_hook_property) {
-							first_hook_property = prop_info;
-							first_hook_kind = i;
-						}
-						zend_verify_abstract_class_function(fn, &ai);
-					}
+
+			if (!prop_info->hooks) {
+				continue;
+			}
+
+			for (uint32_t i = 0; i < ZEND_PROPERTY_HOOK_COUNT; i++) {
+
+				const zend_function *hook = prop_info->hooks[i];
+				if (!hook || !(hook->common.fn_flags & ZEND_ACC_ABSTRACT)) {
+					continue;
 				}
+
+				if (!first_hook_property) {
+					first_hook_property = prop_info;
+					first_hook_kind = i;
+				}
+
+				zend_verify_abstract_class_function(hook, &ai);
 			}
 		} ZEND_HASH_FOREACH_END();
 	}
 
 	if (ai.cnt) {
-		/* Name both properties when a declaration leaves one inherited operation unsatisfied. */
+
+		/* Use a property diagnostic only for a single unsatisfied inherited hook. */
 		if (first_hook_property && ai.cnt == 1 && ai.afn[0]->common.scope != first_hook_property->ce) {
 			emit_missing_property_operation(E_ERROR, ce, first_hook_property, ai.afn[0], first_hook_kind);
 		}
-		/* The summary describes the class even when all requirements belong to one property. */
-		const char *member = !first_hook_property ? "method" : method_count ? "member" : "property hook";
+
+		const char *member = "method";
+		if (first_hook_property) {
+			member = method_count ? "member" : "property hook";
+		}
+
 		const char *plural = ai.cnt > 1 ? "s" : "";
 		if (!is_explicit_abstract && can_be_abstract) {
 			zend_error_noreturn(E_ERROR,

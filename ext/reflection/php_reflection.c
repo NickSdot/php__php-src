@@ -5943,9 +5943,11 @@ static zend_property_info *reflection_property_get_effective_prop(
 static zend_function *reflection_property_get_raw_value_trampoline(
 		const zend_property_info *prop, zend_property_hook_kind kind, zend_string *name)
 {
+	const char *method = kind == ZEND_PROPERTY_HOOK_GET ? "getRawValue" : "setRawValue";
 	zend_function *func = zend_get_property_hook_trampoline(prop, kind, name);
-	/* Pass the method name to the backing-value diagnostic without bypassing object handlers. */
-	func->internal_function.reserved[1] = (void *) (kind == ZEND_PROPERTY_HOOK_GET ? "getRawValue" : "setRawValue");
+
+	func->internal_function.reserved[ZEND_PROPERTY_HOOK_TRAMPOLINE_METHOD_SLOT] = (void *) method;
+
 	return func;
 }
 
