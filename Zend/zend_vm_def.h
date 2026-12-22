@@ -10081,11 +10081,7 @@ ZEND_VM_HANDLER(209, ZEND_INIT_PARENT_PROPERTY_HOOK_CALL, CONST, UNUSED|NUM, NUM
 
 	zend_property_info *prop_info = zend_hash_find_ptr(&parent_ce->properties_info, property_name);
 	if (!prop_info) {
-		zend_throw_error(
-			NULL,
-			"Property %s::$%pS is undefined",
-			ZSTR_VAL(parent_ce->name),
-			property_name);
+		zend_throw_error(NULL, "Property %s::$%pS is undefined", ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}

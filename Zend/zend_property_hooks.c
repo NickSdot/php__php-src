@@ -31,13 +31,7 @@ ZEND_API ZEND_COLD void zend_throw_property_no_backing_value_for_method(
 	const char *format = "Property %s::$%pS has no backing value and cannot be used with %s()";
 
 	if (exception_ce) {
-		zend_throw_exception_ex(
-			exception_ce,
-			0,
-			format,
-			ZSTR_VAL(class_name),
-			prop_name,
-			method);
+		zend_throw_exception_ex(exception_ce, 0, format, ZSTR_VAL(class_name), prop_name, method);
 	} else {
 		zend_throw_error(NULL, format, ZSTR_VAL(class_name), prop_name, method);
 	}

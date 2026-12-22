@@ -5531,9 +5531,7 @@ static bool zend_compile_parent_property_hook_call(znode *result, const zend_ast
 				hook_name);
 		}
 
-		zend_error_noreturn(
-			E_COMPILE_ERROR,
-			"A parent property hook cannot be converted to a Closure");
+		zend_error_noreturn(E_COMPILE_ERROR, "A parent property hook cannot be converted to a Closure");
 	}
 
 	zend_string *property_name = zval_get_string(property_name_zv);
@@ -9291,20 +9289,10 @@ static void zend_compile_property_hooks(
 					name);
 			}
 			if (hook->flags & ZEND_ACC_PRIVATE) {
-				zend_property_hook_modifier_conflict(
-					class_name,
-					prop_name,
-					name,
-					"abstract",
-					"private");
+				zend_property_hook_modifier_conflict(class_name, prop_name, name, "abstract", "private");
 			}
 			if (hook->flags & ZEND_ACC_FINAL) {
-				zend_property_hook_modifier_conflict(
-					class_name,
-					prop_name,
-					name,
-					"abstract",
-					"final");
+				zend_property_hook_modifier_conflict(class_name, prop_name, name, "abstract", "final");
 			}
 		} else if (!stmt_ast) {
 			zend_error_noreturn(
@@ -9488,18 +9476,10 @@ static void zend_compile_prop_decl(zend_ast *ast, zend_ast *type_ast, uint32_t f
 	if (ce->ce_flags & ZEND_ACC_INTERFACE) {
 		const zend_string *name = zend_ast_get_str(list->child[0]->child[0]);
 		if (flags & ZEND_ACC_FINAL) {
-			zend_error_noreturn(
-				E_COMPILE_ERROR,
-				"Property %pS::$%pS cannot be final in an interface",
-				ce->name,
-				name);
+			zend_error_noreturn(E_COMPILE_ERROR, "Property %pS::$%pS cannot be final in an interface", ce->name, name);
 		}
 		if (flags & (ZEND_ACC_PROTECTED|ZEND_ACC_PRIVATE)) {
-			zend_error_noreturn(
-				E_COMPILE_ERROR,
-				"Property %pS::$%pS must be public in an interface",
-				ce->name,
-				name);
+			zend_error_noreturn(E_COMPILE_ERROR, "Property %pS::$%pS must be public in an interface", ce->name, name);
 		}
 		if (flags & ZEND_ACC_ABSTRACT) {
 			zend_error_noreturn(

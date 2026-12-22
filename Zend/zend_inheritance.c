@@ -3252,12 +3252,7 @@ void zend_verify_abstract_class(zend_class_entry *ce) /* {{{ */
 
 		/* Use a property diagnostic only for a single unsatisfied inherited hook. */
 		if (first_hook_property && ai.cnt == 1 && ai.afn[0]->common.scope != first_hook_property->ce) {
-			emit_missing_property_operation(
-				E_ERROR,
-				ce,
-				first_hook_property,
-				ai.afn[0],
-				first_hook_kind);
+			emit_missing_property_operation(E_ERROR, ce, first_hook_property, ai.afn[0], first_hook_kind);
 		}
 
 		const char *member = "method";

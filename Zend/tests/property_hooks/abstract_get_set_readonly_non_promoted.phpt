@@ -7,12 +7,10 @@ abstract class A {
     protected abstract int $prop { get; set; }
 }
 
-class C extends A
-{
+class C extends A {
     protected readonly int $prop;
 
-    public function __construct(int $prop)
-    {
+    public function __construct(int $prop) {
         $this->prop = $prop;
     }
 }

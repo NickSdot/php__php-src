@@ -6007,10 +6007,7 @@ ZEND_METHOD(ReflectionProperty, getRawValue)
 			RETURN_COPY_VALUE(member_p);
 		}
 	} else {
-		zend_function *func = reflection_property_get_raw_value_trampoline(
-			prop,
-			ZEND_PROPERTY_HOOK_GET,
-			ref->unmangled_name);
+		zend_function *func = reflection_property_get_raw_value_trampoline(prop, ZEND_PROPERTY_HOOK_GET, ref->unmangled_name);
 		zend_call_known_instance_method_with_0_params(func, Z_OBJ_P(object), return_value);
 	}
 }
@@ -6027,10 +6024,7 @@ static void zend_reflection_property_set_raw_value_ex(zend_property_info *prop,
 		object->handlers->write_property(object, unmangled_name, value, cache_slot);
 		EG(fake_scope) = old_scope;
 	} else {
-		zend_function *func = reflection_property_get_raw_value_trampoline(
-			prop,
-			ZEND_PROPERTY_HOOK_SET,
-			unmangled_name);
+		zend_function *func = reflection_property_get_raw_value_trampoline(prop, ZEND_PROPERTY_HOOK_SET, unmangled_name);
 		zend_call_known_instance_method_with_1_params(func, object, NULL, value);
 	}
 }

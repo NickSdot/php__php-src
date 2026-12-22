@@ -3,8 +3,7 @@ ReflectionProperty raw access diagnostics for a get-only virtual property
 --FILE--
 <?php
 
-class Test
-{
+class Test {
     public $prop { get => 42; }
 }
 

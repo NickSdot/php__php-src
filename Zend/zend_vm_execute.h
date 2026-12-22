@@ -12108,11 +12108,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_INIT_PARENT_P
 
 	zend_property_info *prop_info = zend_hash_find_ptr(&parent_ce->properties_info, property_name);
 	if (!prop_info) {
-		zend_throw_error(
-			NULL,
-			"Property %s::$%pS is undefined",
-			ZSTR_VAL(parent_ce->name),
-			property_name);
+		zend_throw_error(NULL, "Property %s::$%pS is undefined", ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}
@@ -64851,11 +64847,7 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_INIT_PARENT_PROPER
 
 	zend_property_info *prop_info = zend_hash_find_ptr(&parent_ce->properties_info, property_name);
 	if (!prop_info) {
-		zend_throw_error(
-			NULL,
-			"Property %s::$%pS is undefined",
-			ZSTR_VAL(parent_ce->name),
-			property_name);
+		zend_throw_error(NULL, "Property %s::$%pS is undefined", ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}

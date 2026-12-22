@@ -778,11 +778,7 @@ static ZEND_COLD void zend_throw_no_prop_backing_value_access(
 		return;
 	}
 
-	zend_throw_error(
-		NULL,
-		"Property %s::$%pS is virtual and has no backing value",
-		ZSTR_VAL(class_name),
-		prop_name);
+	zend_throw_error(NULL, "Property %s::$%pS is virtual and has no backing value", ZSTR_VAL(class_name), prop_name);
 }
 
 static bool zend_call_get_hook(
