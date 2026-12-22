@@ -1318,8 +1318,7 @@ static ZEND_COLD void emit_set_hook_type_error(const zend_property_info *child, 
 {
 	zend_type set_type = parent->hooks[ZEND_PROPERTY_HOOK_SET]->common.arg_info[0].type;
 	zend_string *type_str = zend_type_to_string_resolved(set_type, parent->ce);
-	zend_error_noreturn(
-		E_COMPILE_ERROR,
+	zend_error_noreturn(E_COMPILE_ERROR,
 		"Property %s::$%s must accept %pS or a supertype for writes (as in %s %s)",
 		ZSTR_VAL(child->ce->name),
 		zend_get_unmangled_property_name(child->name),
@@ -1388,15 +1387,9 @@ static ZEND_COLD ZEND_NORETURN void emit_missing_property_operation(
 	}
 
 	/* Use %s to omit the NUL-delimited suffix of anonymous class names. */
-	zend_error_noreturn(
-		error_type,
-		"Property %s::$%s must be %s to satisfy %s::$%s%s",
-		ZSTR_VAL(ce->name),
-		property,
-		is_read ? "readable" : "writable",
-		ZEND_FN_SCOPE_NAME(requirement),
-		property,
-		reason);
+	zend_error_noreturn(error_type, "Property %s::$%s must be %s to satisfy %s::$%s%s",
+		ZSTR_VAL(ce->name), property, is_read ? "readable" : "writable",
+		ZEND_FN_SCOPE_NAME(requirement), property, reason);
 }
 
 static void inherit_property_hook(
@@ -1444,11 +1437,9 @@ static void inherit_property_hook(
 	}
 
 	if (parent_flags & ZEND_ACC_FINAL) {
-		zend_error_noreturn(
-			E_COMPILE_ERROR,
+		zend_error_noreturn(E_COMPILE_ERROR,
 			"Property %s::$%s has a final %s hook that cannot be overridden",
-			ZSTR_VAL(parent->common.scope->name),
-			zend_get_unmangled_property_name(parent_info->name),
+			ZSTR_VAL(parent->common.scope->name), zend_get_unmangled_property_name(parent_info->name),
 			kind == ZEND_PROPERTY_HOOK_GET ? "get" : "set");
 	}
 
@@ -1529,11 +1520,7 @@ static void do_inherit_property(zend_property_info *parent_info, zend_string *ke
 					 && (child_info->flags & ZEND_ACC_READONLY)
 					 && !property_has_operation(child_info, ZEND_PROPERTY_HOOK_SET)) {
 						emit_missing_property_operation(
-							E_COMPILE_ERROR,
-							ce,
-							child_info,
-							parent_set,
-							ZEND_PROPERTY_HOOK_SET);
+							E_COMPILE_ERROR, ce, child_info, parent_set, ZEND_PROPERTY_HOOK_SET);
 					}
 
 					zend_error_noreturn(
@@ -1792,11 +1779,8 @@ ZEND_API void zend_verify_hooked_property(const zend_class_entry *ce, zend_prope
 		if (Z_TYPE(ce->default_properties_table[OBJ_PROP_TO_NUM(prop_info->offset)]) == IS_UNDEF) {
 			prop_info->offset = ZEND_VIRTUAL_PROPERTY_OFFSET;
 		} else {
-			zend_error_noreturn(
-				E_COMPILE_ERROR,
-				"Property %s::$%pS is virtual and cannot have a default value",
-				ZSTR_VAL(ce->name),
-				prop_name);
+			zend_error_noreturn(E_COMPILE_ERROR,
+				"Property %s::$%pS is virtual and cannot have a default value", ZSTR_VAL(ce->name), prop_name);
 		}
 	}
 	/* If the property turns backed during inheritance and no type and default value are set, we want
@@ -1813,11 +1797,9 @@ ZEND_API void zend_verify_hooked_property(const zend_class_entry *ce, zend_prope
 			 && (func->op_array.fn_flags & ZEND_ACC_RETURN_REFERENCE)
 			 && !(prop_info->flags & ZEND_ACC_VIRTUAL)
 			 && prop_info->hooks[ZEND_PROPERTY_HOOK_SET]) {
-				zend_error_noreturn(
-					E_COMPILE_ERROR,
+				zend_error_noreturn(E_COMPILE_ERROR,
 					"Property %s::$%pS is backed and cannot have both a by-reference get hook and a set hook",
-					ZSTR_VAL(ce->name),
-					prop_name);
+					ZSTR_VAL(ce->name), prop_name);
 			}
 			if (func->common.fn_flags & ZEND_ACC_ABSTRACT) {
 				abstract_error = false;
@@ -1832,12 +1814,9 @@ ZEND_API void zend_verify_hooked_property(const zend_class_entry *ce, zend_prope
 	 && (!prop_info->hooks[ZEND_PROPERTY_HOOK_GET] || !prop_info->hooks[ZEND_PROPERTY_HOOK_SET])) {
 		const char *prefix = !prop_info->hooks[ZEND_PROPERTY_HOOK_GET]
 			? "set-only" : "get-only";
-		zend_error_noreturn(
-			E_COMPILE_ERROR,
+		zend_error_noreturn(E_COMPILE_ERROR,
 			"Property %s::$%pS is virtual and %s, so it cannot have asymmetric visibility",
-			ZSTR_VAL(ce->name),
-			prop_name,
-			prefix);
+			ZSTR_VAL(ce->name), prop_name, prefix);
 	}
 }
 
@@ -1862,8 +1841,7 @@ ZEND_COLD ZEND_NORETURN void zend_hooked_property_type_declaration_error(
 	if (ZEND_TYPE_IS_SET(prop_info->type)) {
 		zend_string *prop_type = zend_type_to_string_resolved(prop_info->type, prop_info->ce);
 
-		zend_error_noreturn(
-			E_COMPILE_ERROR,
+		zend_error_noreturn(E_COMPILE_ERROR,
 			"Property %s::$%s has type %pS, so its set hook parameter $%pS must declare a type",
 			class_name,
 			prop_name,
@@ -1871,8 +1849,7 @@ ZEND_COLD ZEND_NORETURN void zend_hooked_property_type_declaration_error(
 			value_param_name);
 	}
 
-	zend_error_noreturn(
-		E_COMPILE_ERROR,
+	zend_error_noreturn(E_COMPILE_ERROR,
 		"Property %s::$%s is untyped, so its set hook parameter $%pS cannot declare a type",
 		class_name,
 		prop_name,
@@ -2458,12 +2435,9 @@ void zend_inheritance_check_override(const zend_class_entry *ce)
 					ZEND_ASSERT(f->type != ZEND_INTERNAL_FUNCTION);
 
 					zend_error_at_noreturn(
-						E_COMPILE_ERROR,
-						f->op_array.filename,
-						f->op_array.line_start,
+						E_COMPILE_ERROR, f->op_array.filename, f->op_array.line_start,
 						"Property %s::$%s has #[\\Override] on its %s hook, but no matching parent property operation exists",
-						ZEND_FN_SCOPE_NAME(f),
-						zend_get_unmangled_property_name(prop->name),
+						ZEND_FN_SCOPE_NAME(f), zend_get_unmangled_property_name(prop->name),
 						i == ZEND_PROPERTY_HOOK_GET ? "get" : "set");
 				}
 			}
@@ -3028,11 +3002,9 @@ static void zend_do_traits_property_binding(zend_class_entry *ce, zend_class_ent
 					uint32_t flags_mask = ZEND_ACC_PPP_MASK | ZEND_ACC_STATIC | ZEND_ACC_READONLY;
 
 					if (colliding_prop->hooks || property_info->hooks) {
-						zend_error_noreturn(
-							E_COMPILE_ERROR,
+						zend_error_noreturn(E_COMPILE_ERROR,
 							"Property %s::$%pS is declared by both %s and %s, and hooked properties cannot be merged",
-							ZSTR_VAL(ce->name),
-							prop_name,
+							ZSTR_VAL(ce->name), prop_name,
 							ZSTR_VAL(find_first_property_definition(ce, traits, i, prop_name, colliding_prop->ce)->name),
 							ZSTR_VAL(property_info->ce->name));
 					}
@@ -3256,11 +3228,12 @@ void zend_verify_abstract_class(zend_class_entry *ce) /* {{{ */
 		}
 
 		const char *member = "method";
+		const char *plural = ai.cnt > 1 ? "s" : "";
+
 		if (first_hook_property) {
 			member = method_count ? "member" : "property hook";
 		}
 
-		const char *plural = ai.cnt > 1 ? "s" : "";
 		if (!is_explicit_abstract && can_be_abstract) {
 			zend_error_noreturn(
 				E_ERROR,

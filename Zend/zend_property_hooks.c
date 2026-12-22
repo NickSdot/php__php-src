@@ -35,7 +35,7 @@ ZEND_API ZEND_COLD void zend_throw_property_no_backing_value_for_method(
 		return;
 	}
 
-	zend_throw_error(NULL, format, ZSTR_VAL(class_name), prop_name, method);
+		zend_throw_error(NULL, format, ZSTR_VAL(class_name), prop_name, method);
 }
 
 typedef struct {
@@ -183,11 +183,8 @@ static void zho_declared_it_fetch_current(zend_object_iterator *iter)
 		if (hooked_iter->by_ref
 		 && (get == NULL
 		  || !(get->common.fn_flags & ZEND_ACC_RETURN_REFERENCE))) {
-			zend_throw_error(
-				NULL,
-				"Property %s::$%s requires a by-reference get hook for by-reference iteration",
-				ZSTR_VAL(zobj->ce->name),
-				zend_get_unmangled_property_name(prop_info->name));
+			zend_throw_error(NULL, "Property %s::$%s requires a by-reference get hook for by-reference iteration",
+				ZSTR_VAL(zobj->ce->name), zend_get_unmangled_property_name(prop_info->name));
 			return;
 		}
 		zend_string *unmangled_name = prop_info->name;

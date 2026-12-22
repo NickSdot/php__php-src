@@ -12113,11 +12113,8 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_FUNC_CCONV ZEND_INIT_PARENT_P
 		HANDLE_EXCEPTION();
 	}
 	if (prop_info->flags & ZEND_ACC_PRIVATE) {
-		zend_throw_error(
-			NULL,
-			"Property %s::$%pS is private and cannot be accessed by a child hook",
-			ZSTR_VAL(parent_ce->name),
-			property_name);
+		zend_throw_error(NULL, "Property %s::$%pS is private and cannot be accessed by a child hook",
+			ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}
@@ -64852,11 +64849,8 @@ static ZEND_OPCODE_HANDLER_RET ZEND_OPCODE_HANDLER_CCONV ZEND_INIT_PARENT_PROPER
 		HANDLE_EXCEPTION();
 	}
 	if (prop_info->flags & ZEND_ACC_PRIVATE) {
-		zend_throw_error(
-			NULL,
-			"Property %s::$%pS is private and cannot be accessed by a child hook",
-			ZSTR_VAL(parent_ce->name),
-			property_name);
+		zend_throw_error(NULL, "Property %s::$%pS is private and cannot be accessed by a child hook",
+			ZSTR_VAL(parent_ce->name), property_name);
 		UNDEF_RESULT();
 		HANDLE_EXCEPTION();
 	}

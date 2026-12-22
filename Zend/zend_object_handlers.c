@@ -736,13 +736,8 @@ static ZEND_COLD void zend_throw_missing_property_operation(
 {
 	bool is_read = kind == ZEND_PROPERTY_HOOK_GET;
 
-	zend_throw_error(
-		NULL,
-		"Property %s::$%pS is virtual and %s-only, so it cannot be %s",
-		ZSTR_VAL(class_name),
-		prop_name,
-		is_read ? "set" : "get",
-		is_read ? "read" : "written");
+	zend_throw_error(NULL, "Property %s::$%pS is virtual and %s-only, so it cannot be %s",
+		ZSTR_VAL(class_name), prop_name, is_read ? "set" : "get", is_read ? "read" : "written");
 }
 
 static ZEND_COLD void zend_throw_indirect_property_modification_error(
@@ -1715,11 +1710,8 @@ ZEND_API void zend_std_unset_property(zend_object *zobj, zend_string *name, void
 			return;
 		}
 	} else if (IS_HOOKED_PROPERTY_OFFSET(property_offset)) {
-		zend_throw_error(
-			NULL,
-			"Property %s::$%pS has hooks and cannot be unset",
-			ZSTR_VAL(zobj->ce->name),
-			name);
+		zend_throw_error(NULL, "Property %s::$%pS has hooks and cannot be unset",
+			ZSTR_VAL(zobj->ce->name), name);
 		return;
 	} else if (UNEXPECTED(EG(exception))) {
 		return;
