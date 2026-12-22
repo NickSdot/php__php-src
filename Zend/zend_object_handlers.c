@@ -730,12 +730,19 @@ static bool zend_should_call_hook(const zend_property_info *prop_info, const zen
 }
 
 static ZEND_COLD void zend_throw_missing_property_operation(
-		const zend_string *class_name, const zend_string *prop_name, zend_property_hook_kind kind)
+		const zend_string *class_name,
+		const zend_string *prop_name,
+		zend_property_hook_kind kind)
 {
 	bool is_read = kind == ZEND_PROPERTY_HOOK_GET;
 
-	zend_throw_error(NULL, "Property %s::$%pS is virtual and %s-only, so it cannot be %s",
-		ZSTR_VAL(class_name), prop_name, is_read ? "set" : "get", is_read ? "read" : "written");
+	zend_throw_error(
+		NULL,
+		"Property %s::$%pS is virtual and %s-only, so it cannot be %s",
+		ZSTR_VAL(class_name),
+		prop_name,
+		is_read ? "set" : "get",
+		is_read ? "read" : "written");
 }
 
 static ZEND_COLD void zend_throw_indirect_property_modification_error(
@@ -750,7 +757,8 @@ static ZEND_COLD void zend_throw_indirect_property_modification_error(
 }
 
 static ZEND_COLD void zend_throw_no_prop_backing_value_access(
-		const zend_string *class_name, const zend_string *prop_name)
+		const zend_string *class_name,
+		const zend_string *prop_name)
 {
 	const zend_execute_data *execute_data = EG(current_execute_data);
 	const zend_function *func = execute_data ? EX(func) : NULL;
@@ -770,7 +778,11 @@ static ZEND_COLD void zend_throw_no_prop_backing_value_access(
 		return;
 	}
 
-	zend_throw_error(NULL, "Property %s::$%pS is virtual and has no backing value", ZSTR_VAL(class_name), prop_name);
+	zend_throw_error(
+		NULL,
+		"Property %s::$%pS is virtual and has no backing value",
+		ZSTR_VAL(class_name),
+		prop_name);
 }
 
 static bool zend_call_get_hook(
@@ -1707,8 +1719,11 @@ ZEND_API void zend_std_unset_property(zend_object *zobj, zend_string *name, void
 			return;
 		}
 	} else if (IS_HOOKED_PROPERTY_OFFSET(property_offset)) {
-		zend_throw_error(NULL, "Property %s::$%pS has hooks and cannot be unset",
-			ZSTR_VAL(zobj->ce->name), name);
+		zend_throw_error(
+			NULL,
+			"Property %s::$%pS has hooks and cannot be unset",
+			ZSTR_VAL(zobj->ce->name),
+			name);
 		return;
 	} else if (UNEXPECTED(EG(exception))) {
 		return;

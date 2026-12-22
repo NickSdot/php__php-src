@@ -5524,12 +5524,16 @@ static bool zend_compile_parent_property_hook_call(znode *result, const zend_ast
 	if (args_ast->kind == ZEND_AST_CALLABLE_CONVERT) {
 
 		if (Z_TYPE_P(property_name_zv) == IS_STRING) {
-			zend_error_noreturn(E_COMPILE_ERROR,
+			zend_error_noreturn(
+				E_COMPILE_ERROR,
 				"Property parent::$%pS cannot have its %pS hook converted to a Closure",
-				Z_STR_P(property_name_zv), hook_name);
+				Z_STR_P(property_name_zv),
+				hook_name);
 		}
 
-		zend_error_noreturn(E_COMPILE_ERROR, "A parent property hook cannot be converted to a Closure");
+		zend_error_noreturn(
+			E_COMPILE_ERROR,
+			"A parent property hook cannot be converted to a Closure");
 	}
 
 	zend_string *property_name = zval_get_string(property_name_zv);
@@ -5538,19 +5542,31 @@ static bool zend_compile_parent_property_hook_call(znode *result, const zend_ast
 
 	const zend_string *prop_info_name = CG(context).active_property_info_name;
 	if (!prop_info_name) {
-		zend_error_noreturn(E_COMPILE_ERROR, "Property parent::$%pS cannot have its %pS hook called outside a property hook",
-			property_name, hook_name);
+		zend_error_noreturn(
+			E_COMPILE_ERROR,
+			"Property parent::$%pS cannot have its %pS hook called outside a property hook",
+			property_name,
+			hook_name);
 	}
 
 	const char *unmangled_prop_name = zend_get_unmangled_property_name(prop_info_name);
 	if (!zend_string_equals_cstr(property_name, unmangled_prop_name, strlen(unmangled_prop_name))) {
-		zend_error_noreturn(E_COMPILE_ERROR,
+		zend_error_noreturn(
+			E_COMPILE_ERROR,
 			"Property %s::$%s cannot call parent::$%pS::%pS() from a hook on a different property",
-			ZSTR_VAL(ce->name), unmangled_prop_name, property_name, hook_name);
+			ZSTR_VAL(ce->name),
+			unmangled_prop_name,
+			property_name,
+			hook_name);
 	}
 	if (hook_kind != CG(context).active_property_hook_kind) {
-		zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%s cannot call parent::$%pS::%pS() from its %s hook",
-			ZSTR_VAL(ce->name), unmangled_prop_name, property_name, hook_name,
+		zend_error_noreturn(
+			E_COMPILE_ERROR,
+			"Property %s::$%s cannot call parent::$%pS::%pS() from its %s hook",
+			ZSTR_VAL(ce->name),
+			unmangled_prop_name,
+			property_name,
+			hook_name,
 			zend_get_cstring_from_property_hook_kind(CG(context).active_property_hook_kind));
 	}
 
@@ -9195,18 +9211,33 @@ zend_property_hook_kind zend_get_property_hook_kind_from_name(const zend_string 
 }
 
 static ZEND_COLD ZEND_NORETURN void zend_property_hook_modifier_conflict(
-		const char *class_name, const zend_string *prop_name, const zend_string *hook_name,
-		const char *first, const char *second)
+		const char *class_name,
+		const zend_string *prop_name,
+		const zend_string *hook_name,
+		const char *first,
+		const char *second)
 {
-	zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS has conflicting modifiers %s and %s on its %pS hook",
-		class_name, prop_name, first, second, hook_name);
+	zend_error_noreturn(
+		E_COMPILE_ERROR,
+		"Property %s::$%pS has conflicting modifiers %s and %s on its %pS hook",
+		class_name,
+		prop_name,
+		first,
+		second,
+		hook_name);
 }
 
 static ZEND_COLD ZEND_NORETURN void zend_property_hooks_forbidden(
-		const char *class_name, const zend_string *prop_name, const char *modifier)
+		const char *class_name,
+		const zend_string *prop_name,
+		const char *modifier)
 {
-	zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS is %s and cannot declare hooks",
-		class_name, prop_name, modifier);
+	zend_error_noreturn(
+		E_COMPILE_ERROR,
+		"Property %s::$%pS is %s and cannot declare hooks",
+		class_name,
+		prop_name,
+		modifier);
 }
 
 static void zend_compile_property_hooks(
@@ -9221,8 +9252,11 @@ static void zend_compile_property_hooks(
 	}
 
 	if (hooks->children == 0) {
-		zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS must declare at least one hook",
-			class_name, prop_name);
+		zend_error_noreturn(
+			E_COMPILE_ERROR,
+			"Property %s::$%pS must declare at least one hook",
+			class_name,
+			prop_name);
 	}
 
 	for (uint32_t i = 0; i < hooks->children; i++) {
@@ -9249,25 +9283,46 @@ static void zend_compile_property_hooks(
 			hook->flags |= ZEND_ACC_ABSTRACT;
 
 			if (stmt_ast) {
-				zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS has an abstract %pS hook with a body",
-					class_name, prop_name, name);
+				zend_error_noreturn(
+					E_COMPILE_ERROR,
+					"Property %s::$%pS has an abstract %pS hook with a body",
+					class_name,
+					prop_name,
+					name);
 			}
 			if (hook->flags & ZEND_ACC_PRIVATE) {
-				zend_property_hook_modifier_conflict(class_name, prop_name, name, "abstract", "private");
+				zend_property_hook_modifier_conflict(
+					class_name,
+					prop_name,
+					name,
+					"abstract",
+					"private");
 			}
 			if (hook->flags & ZEND_ACC_FINAL) {
-				zend_property_hook_modifier_conflict(class_name, prop_name, name, "abstract", "final");
+				zend_property_hook_modifier_conflict(
+					class_name,
+					prop_name,
+					name,
+					"abstract",
+					"final");
 			}
 		} else if (!stmt_ast) {
-			zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS has a non-abstract %pS hook without a body",
-				class_name, prop_name, name);
+			zend_error_noreturn(
+				E_COMPILE_ERROR,
+				"Property %s::$%pS has a non-abstract %pS hook without a body",
+				class_name,
+				prop_name,
+				name);
 		}
 
 		zend_property_hook_kind hook_kind = zend_get_property_hook_kind_from_name(name);
 		if (hook_kind == (zend_property_hook_kind)-1) {
-			zend_error_noreturn(E_COMPILE_ERROR,
+			zend_error_noreturn(
+				E_COMPILE_ERROR,
 				"Property %s::$%pS has unknown hook \"%pS\", expected \"get\" or \"set\"",
-				class_name, prop_name, name);
+				class_name,
+				prop_name,
+				name);
 		}
 
 		if (stmt_ast && stmt_ast->kind == ZEND_AST_PROPERTY_HOOK_SHORT_BODY) {
@@ -9288,8 +9343,11 @@ static void zend_compile_property_hooks(
 
 		if (hook_kind == ZEND_PROPERTY_HOOK_GET) {
 			if (hook->child[0]) {
-				zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS has a get hook with a parameter list",
-					class_name, prop_name);
+				zend_error_noreturn(
+					E_COMPILE_ERROR,
+					"Property %s::$%pS has a get hook with a parameter list",
+					class_name,
+					prop_name);
 			}
 
 			hook->child[0] = zend_ast_create_list(0, ZEND_AST_PARAM_LIST);
@@ -9300,21 +9358,36 @@ static void zend_compile_property_hooks(
 			if (hook->child[0]) {
 				const zend_ast_list *param_list = zend_ast_get_list(hook->child[0]);
 				if (param_list->children != 1) {
-					zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS must have exactly one set hook parameter",
-						class_name, prop_name);
+					zend_error_noreturn(
+						E_COMPILE_ERROR,
+						"Property %s::$%pS must have exactly one set hook parameter",
+						class_name,
+						prop_name);
 				}
 				const zend_ast *value_param_ast = param_list->child[0];
 				if (value_param_ast->attr & ZEND_PARAM_REF) {
-					zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS has a by-reference set hook parameter $%pS",
-						class_name, prop_name, zend_ast_get_str(value_param_ast->child[1]));
+					zend_error_noreturn(
+						E_COMPILE_ERROR,
+						"Property %s::$%pS has a by-reference set hook parameter $%pS",
+						class_name,
+						prop_name,
+						zend_ast_get_str(value_param_ast->child[1]));
 				}
 				if (value_param_ast->attr & ZEND_PARAM_VARIADIC) {
-					zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS has a variadic set hook parameter $%pS",
-						class_name, prop_name, zend_ast_get_str(value_param_ast->child[1]));
+					zend_error_noreturn(
+						E_COMPILE_ERROR,
+						"Property %s::$%pS has a variadic set hook parameter $%pS",
+						class_name,
+						prop_name,
+						zend_ast_get_str(value_param_ast->child[1]));
 				}
 				if (value_param_ast->child[2]) {
-					zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%pS has a set hook parameter $%pS with a default value",
-						class_name, prop_name, zend_ast_get_str(value_param_ast->child[1]));
+					zend_error_noreturn(
+						E_COMPILE_ERROR,
+						"Property %s::$%pS has a set hook parameter $%pS with a default value",
+						class_name,
+						prop_name,
+						zend_ast_get_str(value_param_ast->child[1]));
 				}
 				if ((prop_type_ast != NULL) != (value_param_ast->child[0] != NULL)) {
 					zend_hooked_property_type_declaration_error(
@@ -9350,8 +9423,12 @@ static void zend_compile_property_hooks(
 		}
 
 		if (prop_info->hooks[hook_kind]) {
-			zend_error_noreturn(E_COMPILE_ERROR,
-				"Property %s::$%pS declares the %pS hook twice", class_name, prop_name, name);
+			zend_error_noreturn(
+				E_COMPILE_ERROR,
+				"Property %s::$%pS declares the %pS hook twice",
+				class_name,
+				prop_name,
+				name);
 		}
 		prop_info->hooks[hook_kind] = func;
 
@@ -9411,15 +9488,25 @@ static void zend_compile_prop_decl(zend_ast *ast, zend_ast *type_ast, uint32_t f
 	if (ce->ce_flags & ZEND_ACC_INTERFACE) {
 		const zend_string *name = zend_ast_get_str(list->child[0]->child[0]);
 		if (flags & ZEND_ACC_FINAL) {
-			zend_error_noreturn(E_COMPILE_ERROR, "Property %pS::$%pS cannot be final in an interface", ce->name, name);
+			zend_error_noreturn(
+				E_COMPILE_ERROR,
+				"Property %pS::$%pS cannot be final in an interface",
+				ce->name,
+				name);
 		}
 		if (flags & (ZEND_ACC_PROTECTED|ZEND_ACC_PRIVATE)) {
-			zend_error_noreturn(E_COMPILE_ERROR, "Property %pS::$%pS must be public in an interface", ce->name, name);
+			zend_error_noreturn(
+				E_COMPILE_ERROR,
+				"Property %pS::$%pS must be public in an interface",
+				ce->name,
+				name);
 		}
 		if (flags & ZEND_ACC_ABSTRACT) {
-			zend_error_noreturn(E_COMPILE_ERROR,
+			zend_error_noreturn(
+				E_COMPILE_ERROR,
 				"Property %pS::$%pS is implicitly abstract and cannot be declared abstract in an interface",
-				ce->name, name);
+				ce->name,
+				name);
 		}
 		flags |= ZEND_ACC_ABSTRACT;
 	}
@@ -9442,8 +9529,11 @@ static void zend_compile_prop_decl(zend_ast *ast, zend_ast *type_ast, uint32_t f
 
 		if (!hooks_ast) {
 			if (ce->ce_flags & ZEND_ACC_INTERFACE) {
-				zend_error_noreturn(E_COMPILE_ERROR,
-					"Property %pS::$%pS must declare a hook because it is in an interface", ce->name, name);
+				zend_error_noreturn(
+					E_COMPILE_ERROR,
+					"Property %pS::$%pS must declare a hook because it is in an interface",
+					ce->name,
+					name);
 			}
 			if (flags & ZEND_ACC_ABSTRACT) {
 				zend_missing_abstract_property_hook_error(ce, name);
