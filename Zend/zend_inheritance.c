@@ -1818,16 +1818,51 @@ ZEND_API void zend_verify_hooked_property(const zend_class_entry *ce, zend_prope
 	}
 }
 
-ZEND_API ZEND_COLD ZEND_NORETURN void zend_hooked_property_variance_error_ex(zend_string *value_param_name, zend_string *class_name, zend_string *prop_name)
+ZEND_COLD ZEND_NORETURN void zend_hooked_property_type_declaration_error(
+		const zend_property_info *prop_info,
+		const zend_string *value_param_name)
 {
-	zend_error_noreturn(E_COMPILE_ERROR, "Property %s::$%s has a set hook parameter $%pS incompatible with the property type",
-		ZSTR_VAL(class_name), zend_get_unmangled_property_name(prop_name), value_param_name);
+	const char *class_name = ZSTR_VAL(prop_info->ce->name);
+	const char *prop_name = zend_get_unmangled_property_name(prop_info->name);
+
+	if (ZEND_TYPE_IS_SET(prop_info->type)) {
+		zend_string *prop_type = zend_type_to_string_resolved(prop_info->type, prop_info->ce);
+
+		zend_error_noreturn(E_COMPILE_ERROR,
+			"Property %s::$%s has type %pS, so its set hook parameter $%pS must declare a type",
+			class_name,
+			prop_name,
+			prop_type,
+			value_param_name);
+	}
+
+	zend_error_noreturn(E_COMPILE_ERROR,
+		"Property %s::$%s is untyped, so its set hook parameter $%pS cannot declare a type",
+		class_name,
+		prop_name,
+		value_param_name);
 }
 
 ZEND_API ZEND_COLD ZEND_NORETURN void zend_hooked_property_variance_error(const zend_property_info *prop_info)
 {
-	zend_string *value_param_name = prop_info->hooks[ZEND_PROPERTY_HOOK_SET]->op_array.arg_info[0].name;
-	zend_hooked_property_variance_error_ex(value_param_name, prop_info->ce->name, prop_info->name);
+	const zend_arg_info *param = &prop_info->hooks[ZEND_PROPERTY_HOOK_SET]->op_array.arg_info[0];
+
+	if (!ZEND_TYPE_IS_SET(prop_info->type)) {
+		zend_hooked_property_type_declaration_error(prop_info, param->name);
+	}
+
+	ZEND_ASSERT(ZEND_TYPE_IS_SET(param->type));
+
+	zend_string *prop_type = zend_type_to_string_resolved(prop_info->type, prop_info->ce);
+	zend_string *param_type = zend_type_to_string_resolved(param->type, prop_info->ce);
+
+	zend_error_noreturn(E_COMPILE_ERROR,
+		"Property %s::$%s requires its set hook parameter $%pS to accept %pS or a supertype, but %pS was declared",
+		ZSTR_VAL(prop_info->ce->name),
+		zend_get_unmangled_property_name(prop_info->name),
+		param->name,
+		prop_type,
+		param_type);
 }
 
 ZEND_API inheritance_status zend_verify_property_hook_variance(const zend_property_info *prop_info, const zend_function *func)

@@ -14,4 +14,4 @@ include __DIR__ . "/set_value_parameter_type_variance_004.inc";
 Autoloading X
 Autoloading Y
 
-Fatal error: Property Test::$prop has a set hook parameter $prop incompatible with the property type in %s on line %d
+Fatal error: Property Test::$prop requires its set hook parameter $prop to accept X or a supertype, but Y was declared in %s on line %d

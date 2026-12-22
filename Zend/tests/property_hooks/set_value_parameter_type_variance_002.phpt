@@ -11,4 +11,4 @@ class Test {
 
 ?>
 --EXPECTF--
-Fatal error: Property Test::$prop has a set hook parameter $prop incompatible with the property type in %s on line %d
+Fatal error: Property Test::$prop requires its set hook parameter $prop to accept array|string or a supertype, but string was declared in %s on line %d

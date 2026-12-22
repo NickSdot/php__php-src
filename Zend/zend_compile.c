@@ -9317,7 +9317,9 @@ static void zend_compile_property_hooks(
 						class_name, prop_name, zend_ast_get_str(value_param_ast->child[1]));
 				}
 				if ((prop_type_ast != NULL) != (value_param_ast->child[0] != NULL)) {
-					zend_hooked_property_variance_error_ex(zend_ast_get_str(value_param_ast->child[1]), ce->name, prop_info->name);
+					zend_hooked_property_type_declaration_error(
+						prop_info,
+						zend_ast_get_str(value_param_ast->child[1]));
 				}
 			} else {
 				zend_ast *param_name_ast = zend_ast_create_zval_from_str(ZSTR_KNOWN(ZEND_STR_VALUE));
