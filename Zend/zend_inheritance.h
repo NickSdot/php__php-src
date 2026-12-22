@@ -54,6 +54,9 @@ ZEND_API ZEND_COLD ZEND_NORETURN void zend_hooked_property_variance_error(const 
 ZEND_COLD ZEND_NORETURN void zend_hooked_property_type_declaration_error(
 		const zend_property_info *prop_info,
 		const zend_string *value_param_name);
+ZEND_COLD ZEND_NORETURN void zend_missing_abstract_property_hook_error(
+		const zend_class_entry *ce,
+		const zend_string *prop_name);
 ZEND_API void zend_verify_hooked_property(const zend_class_entry *ce, zend_property_info *prop_info, zend_string *prop_name);
 
 END_EXTERN_C()

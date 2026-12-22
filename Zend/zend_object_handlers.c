@@ -738,6 +738,17 @@ static ZEND_COLD void zend_throw_missing_property_operation(
 		ZSTR_VAL(class_name), prop_name, is_read ? "set" : "get", is_read ? "read" : "written");
 }
 
+static ZEND_COLD void zend_throw_indirect_property_modification_error(
+		const zend_string *class_name,
+		const zend_string *prop_name)
+{
+	zend_throw_error(
+		NULL,
+		"Property %s::$%pS cannot be modified indirectly",
+		ZSTR_VAL(class_name),
+		prop_name);
+}
+
 static ZEND_COLD void zend_throw_no_prop_backing_value_access(
 		const zend_string *class_name, const zend_string *prop_name)
 {
@@ -755,8 +766,7 @@ static ZEND_COLD void zend_throw_no_prop_backing_value_access(
 	}
 
 	if (method) {
-		zend_throw_error(NULL, "Property %s::$%pS has no backing value and cannot be used with %s()",
-			ZSTR_VAL(class_name), prop_name, method);
+		zend_throw_property_no_backing_value_for_method(NULL, class_name, prop_name, method);
 		return;
 	}
 
@@ -876,8 +886,7 @@ try_again:
 
 			if (UNEXPECTED(type == BP_VAR_W || type == BP_VAR_RW || type == BP_VAR_UNSET)) {
 				if (UNEXPECTED(Z_TYPE_P(retval) != IS_OBJECT)) {
-					zend_throw_error(NULL, "Property %s::$%pS cannot be modified indirectly",
-						ZSTR_VAL(zobj->ce->name), name);
+					zend_throw_indirect_property_modification_error(zobj->ce->name, name);
 					goto exit;
 				}
 				ZVAL_COPY(rv, retval);
@@ -920,8 +929,7 @@ try_again:
 			if (!Z_ISREF_P(rv)
 			 && (type == BP_VAR_W || type == BP_VAR_RW || type == BP_VAR_UNSET)
 			 && UNEXPECTED(Z_TYPE_P(rv) != IS_OBJECT)) {
-				zend_throw_error(NULL, "Property %s::$%pS cannot be modified indirectly",
-					ZSTR_VAL(ce->name), name);
+				zend_throw_indirect_property_modification_error(ce->name, name);
 			}
 		} else {
 			retval = &EG(uninitialized_zval);

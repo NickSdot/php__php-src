@@ -1804,8 +1804,7 @@ ZEND_API void zend_verify_hooked_property(const zend_class_entry *ce, zend_prope
 		}
 	}
 	if (abstract_error) {
-		zend_error_noreturn(E_COMPILE_ERROR,
-			"Property %s::$%pS must declare at least one abstract hook", ZSTR_VAL(ce->name), prop_name);
+		zend_missing_abstract_property_hook_error(ce, prop_name);
 	}
 	if ((prop_info->flags & ZEND_ACC_VIRTUAL)
 	 && (prop_info->flags & ZEND_ACC_PPP_SET_MASK)
@@ -1816,6 +1815,17 @@ ZEND_API void zend_verify_hooked_property(const zend_class_entry *ce, zend_prope
 			"Property %s::$%pS is virtual and %s, so it cannot have asymmetric visibility",
 			ZSTR_VAL(ce->name), prop_name, prefix);
 	}
+}
+
+ZEND_COLD ZEND_NORETURN void zend_missing_abstract_property_hook_error(
+		const zend_class_entry *ce,
+		const zend_string *prop_name)
+{
+	zend_error_noreturn(
+		E_COMPILE_ERROR,
+		"Property %s::$%pS must declare at least one abstract hook",
+		ZSTR_VAL(ce->name),
+		prop_name);
 }
 
 ZEND_COLD ZEND_NORETURN void zend_hooked_property_type_declaration_error(

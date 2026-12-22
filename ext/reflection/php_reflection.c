@@ -6082,9 +6082,11 @@ static zend_result reflection_property_check_lazy_compatible(
 	}
 
 	if (prop->flags & ZEND_ACC_VIRTUAL) {
-		zend_throw_exception_ex(reflection_exception_ptr, 0,
-				"Property %s::$%pS has no backing value and cannot be used with %s()",
-				ZSTR_VAL(prop->ce->name), unmangled_name, method);
+		zend_throw_property_no_backing_value_for_method(
+			reflection_exception_ptr,
+			prop->ce->name,
+			unmangled_name,
+			method);
 		return FAILURE;
 	}
 

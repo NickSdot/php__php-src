@@ -9446,8 +9446,7 @@ static void zend_compile_prop_decl(zend_ast *ast, zend_ast *type_ast, uint32_t f
 					"Property %pS::$%pS must declare a hook because it is in an interface", ce->name, name);
 			}
 			if (flags & ZEND_ACC_ABSTRACT) {
-				zend_error_noreturn(E_COMPILE_ERROR,
-					"Property %s::$%pS must declare at least one abstract hook", ZSTR_VAL(ce->name), name);
+				zend_missing_abstract_property_hook_error(ce, name);
 			}
 		}
 		if ((flags & ZEND_ACC_ABSTRACT)) {
